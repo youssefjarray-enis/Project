@@ -17,15 +17,21 @@ class YOLOPersonDetector:
         fallback_model_path: str = "models/yolov8n.pt",
         confidence_threshold: float = 0.50,
         iou_threshold: float = 0.45,
-        target_classes: Optional[List[int]] = None,
+        target_classes: Optional[Any] = None,
         device_mode: str = "auto"
     ):
         self.primary_model_path = primary_model_path
         self.fallback_model_path = fallback_model_path
         self.confidence_threshold = confidence_threshold
         self.iou_threshold = iou_threshold
-        # COCO classes: 0=person, 24=backpack, 26=handbag, 28=suitcase, 39=bottle, 67=cell phone
-        self.target_classes = target_classes if target_classes is not None else [0, 24, 26, 28, 39, 67]
+        # "all" or "*" enables all 80 COCO object classes (classes=None in Ultralytics)
+        if isinstance(target_classes, str) and target_classes.lower() in ("all", "*"):
+            self.target_classes = None
+        elif target_classes is not None:
+            self.target_classes = target_classes
+        else:
+            # COCO classes: 0=person, 24=backpack, 26=handbag, 28=suitcase, 39=bottle, 67=cell phone
+            self.target_classes = [0, 24, 26, 28, 39, 67]
         self.device = self._resolve_device(device_mode)
 
         self.model: Optional[YOLO] = None

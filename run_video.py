@@ -122,6 +122,8 @@ def process_video(
     frame_idx = 0
     t_start = time.time()
     alerts_count = 0
+    touch_events_count = 0
+    prev_touch_keys = set()
 
     try:
         while True:
@@ -139,12 +141,39 @@ def process_video(
                     print(f"  🚨 [FRAME {frame_idx}] POTENTIAL {alert['behavior_category'].upper()} detected! "
                           f"Person #{alert['tracking_id']} (Conf: {alert['confidence_score']:.2f})")
 
+            # Log new object-touch interactions (hand <-> object and object <-> object)
+            curr_touch_keys = set()
+            for ht in telemetry.get("hand_object_touches", []):
+                key = ("hand", ht["track_id"], ht["hand"], ht["object_class"])
+                curr_touch_keys.add(key)
+                if key not in prev_touch_keys:
+                    touch_events_count += 1
+                    print(
+                        f"  ✋ [FRAME {frame_idx}] OBJECT TOUCHED: {ht['object_class'].upper()} "
+                        f"by Person #{ht['track_id']} ({ht['hand_label']}) [Score: {ht['touch_score']:.2f}]"
+                    )
+            for ot in telemetry.get("object_object_touches", []):
+                pair = tuple(sorted((ot["object_a_class"], ot["object_b_class"])))
+                key = ("obj", pair[0], pair[1])
+                curr_touch_keys.add(key)
+                if key not in prev_touch_keys:
+                    touch_events_count += 1
+                    print(
+                        f"  🔗 [FRAME {frame_idx}] OBJECT CONTACT: {ot['object_a_class'].upper()} "
+                        f"<-> {ot['object_b_class'].upper()} (dist: {ot['distance_px']}px)"
+                    )
+            prev_touch_keys = curr_touch_keys
+
             # Progress print
             if frame_idx % 15 == 0 or frame_idx == total_frames:
                 pct = (frame_idx / total_frames * 100) if total_frames > 0 else 0
                 elapsed = time.time() - t_start
                 fps_proc = frame_idx / elapsed if elapsed > 0 else 0
-                print(f"  Frame {frame_idx}/{total_frames} ({pct:.1f}%) | Speed: {fps_proc:.1f} FPS | Active Alerts: {len(pipeline.alert_manager.active_alerts)}")
+                print(
+                    f"  Frame {frame_idx}/{total_frames} ({pct:.1f}%) | Speed: {fps_proc:.1f} FPS | "
+                    f"Active Alerts: {len(pipeline.alert_manager.active_alerts)} | "
+                    f"Touched Objects: {telemetry.get('touched_objects_count', 0)}"
+                )
 
             # Display window if requested
             if show_window:
@@ -172,6 +201,7 @@ def process_video(
     print(f"🎞️  Frames Processed: {frame_idx}")
     print(f"⏱️  Total Time:       {total_time:.2f} seconds ({avg_fps:.1f} FPS)")
     print(f"🚨 Total Incidents Flagged: {alerts_count}")
+    print(f"✋ Total Touch Events:      {touch_events_count}")
     print(f"📁 Output Video Saved:      {os.path.abspath(output_path)}")
     print(f"🖼️  Snapshots Directory:     {os.path.abspath('storage/snapshots')}")
     print(f"📊 Database Records:        {os.path.abspath('storage/visshop.db')}")

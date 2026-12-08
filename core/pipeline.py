@@ -12,6 +12,7 @@ from core.action_classifier import KinematicRuleBehaviorClassifier
 from core.false_alert_filter import FalseAlertFilter
 from core.alert_manager import AlertManager
 from core.overlay import VideoOverlayRenderer
+from core.object_touch_detector import ObjectTouchDetector
 from database.database import DatabaseManager
 
 logger = logging.getLogger("VisShopAI.Pipeline")
@@ -59,7 +60,7 @@ class SurveillancePipeline:
             fallback_model_path=det_cfg.get("fallback_model", "models/yolov8n.pt"),
             confidence_threshold=float(det_cfg.get("confidence_threshold", 0.25)),
             iou_threshold=float(det_cfg.get("iou_threshold", 0.45)),
-            target_classes=det_cfg.get("target_classes", [0, 24, 26, 28, 39, 67]),
+            target_classes=det_cfg.get("target_classes", "all"),
             device_mode=self.settings.get("system", {}).get("device_mode", "auto")
         )
 
@@ -106,6 +107,18 @@ class SurveillancePipeline:
             snapshot_dir=self.settings.get("storage", {}).get("snapshot_dir", "storage/snapshots")
         )
 
+        touch_cfg = self.settings.get("object_touch", {})
+        self.touch_detector = ObjectTouchDetector(
+            enabled=touch_cfg.get("enabled", True),
+            hand_touch_margin_px=float(touch_cfg.get("hand_touch_margin_px", 35.0)),
+            hand_touch_margin_ratio=float(touch_cfg.get("hand_touch_margin_ratio", 0.04)),
+            object_touch_margin_px=float(touch_cfg.get("object_touch_margin_px", 15.0)),
+            min_hand_visibility=float(touch_cfg.get("min_hand_visibility", 0.25)),
+            same_object_iou_threshold=float(touch_cfg.get("same_object_iou_threshold", 0.70)),
+            min_touch_frames=int(touch_cfg.get("min_touch_frames", 1)),
+            ignored_classes=det_cfg.get("ignored_object_classes")
+        )
+
         self.overlay_renderer = VideoOverlayRenderer()
 
     def process_single_frame(self) -> Tuple[bool, Optional[np.ndarray], Dict[str, Any]]:
@@ -149,6 +162,7 @@ class SurveillancePipeline:
 
         newly_flagged_alerts = []
         all_poses = []
+        poses_by_track: Dict[int, Dict[str, Any]] = {}
 
         for track in active_tracks:
             tid = track["track_id"]
@@ -159,6 +173,7 @@ class SurveillancePipeline:
 
             if pose_data and pose_data.get("has_pose"):
                 all_poses.append(pose_data)
+                poses_by_track[tid] = pose_data
                 history = self.pose_estimator.get_history(tid)
                 recent_poses = history.get_recent(15) if history else [pose_data]
 
@@ -180,7 +195,15 @@ class SurveillancePipeline:
                 if events:
                     newly_flagged_alerts.extend(events)
 
-        # Stage 6: Video Overlay with Skeletons, Bags & Telemetry
+        # Stage 5b: Hand <-> Object and Object <-> Object touch detection
+        touch_result = self.touch_detector.detect_touches(
+            raw_detections=raw_detections,
+            tracks=active_tracks,
+            poses_by_track=poses_by_track,
+            frame_shape=frame.shape[:2]
+        )
+
+        # Stage 6: Video Overlay with Skeletons, Touched Objects & Telemetry
         t_end = time.perf_counter()
         latency_ms = (t_end - t_start) * 1000.0
         self.processing_latency_ms = latency_ms
@@ -195,7 +218,8 @@ class SurveillancePipeline:
             processing_ms=self.processing_latency_ms,
             detected_bags=detected_bags,
             detected_items=detected_items,
-            all_poses=all_poses
+            all_poses=all_poses,
+            touch_result=touch_result
         )
 
         telemetry = {
@@ -204,7 +228,12 @@ class SurveillancePipeline:
             "person_count": len(active_tracks),
             "active_alerts_count": len(self.alert_manager.active_alerts),
             "new_alerts": newly_flagged_alerts,
-            "device": self.detector.device
+            "device": self.detector.device,
+            "detected_objects_count": len(touch_result["objects"]),
+            "touched_objects_count": len(touch_result["touched_objects"]),
+            "touched_objects": touch_result["touched_objects"],
+            "hand_object_touches": touch_result["hand_object_touches"],
+            "object_object_touches": touch_result["object_object_touches"],
         }
 
         return True, annotated, telemetry

@@ -112,6 +112,12 @@ class PoseEstimator:
                 "right_elbow": 14,
                 "left_wrist": 15,
                 "right_wrist": 16,
+                "left_pinky": 17,
+                "right_pinky": 18,
+                "left_index": 19,
+                "right_index": 20,
+                "left_thumb": 21,
+                "right_thumb": 22,
                 "left_hip": 23,
                 "right_hip": 24,
                 "left_knee": 25,
@@ -132,6 +138,14 @@ class PoseEstimator:
                         "roi_y": float(point.y),
                         "visibility": vis
                     }
+
+            # Mark left/right hand availability when wrist or finger tips are visible
+            for side, flag_key in [("left", "has_left_hand"), ("right", "has_right_hand")]:
+                hand_keys = [f"{side}_wrist", f"{side}_index", f"{side}_thumb", f"{side}_pinky"]
+                pose_data[flag_key] = any(
+                    pose_data["landmarks"].get(k, {}).get("visibility", 0.0) >= 0.25
+                    for k in hand_keys
+                )
 
             # Graceful occlusion fallback: if hips are missing or low visibility, estimate from shoulders/elbows
             ls = pose_data["landmarks"].get("left_shoulder")

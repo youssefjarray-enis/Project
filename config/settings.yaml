@@ -9,10 +9,41 @@ system:
 detection:
   primary_model: "models/yolo11n.pt"
   fallback_model: "models/yolov8n.pt"
-  confidence_threshold: 0.35
+  confidence_threshold: 0.30
   iou_threshold: 0.45
   img_size: 640
-  target_classes: [0, 24, 26, 28, 39, 67]
+  target_classes: "all"
+  ignored_object_classes:
+    - "chair"
+    - "couch"
+    - "bed"
+    - "dining table"
+    - "bench"
+    - "toilet"
+    - "tv"
+    - "refrigerator"
+    - "oven"
+    - "sink"
+    - "train"
+    - "bus"
+    - "truck"
+    - "car"
+    - "motorcycle"
+    - "airplane"
+    - "boat"
+    - "traffic light"
+    - "fire hydrant"
+    - "stop sign"
+    - "parking meter"
+
+object_touch:
+  enabled: true
+  hand_touch_margin_px: 35.0
+  hand_touch_margin_ratio: 0.04
+  object_touch_margin_px: 15.0
+  min_hand_visibility: 0.25
+  same_object_iou_threshold: 0.70
+  min_touch_frames: 1
 
 tracking:
   max_age: 30
