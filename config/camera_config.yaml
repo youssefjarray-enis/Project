@@ -1,0 +1,19 @@
+# VisShop AI - Camera Source Configurations
+cameras:
+  - id: "cam_default_0"
+    name: "Aisle 1 - Electronics (USB/Webcam)"
+    type: "usb"
+    source: 0
+    resolution: [1280, 720]
+    target_fps: 25
+    enabled: true
+    reconnect_interval_sec: 5
+
+  - id: "cam_sac_video"
+    name: "Video File - sac.mp4"
+    type: "file"
+    source: "sac.mp4"
+    resolution: [1280, 720]
+    target_fps: 30
+    enabled: true
+    reconnect_interval_sec: 2

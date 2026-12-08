@@ -1,0 +1,35 @@
+# VisShop AI - Behavioral Thresholds Configuration
+# All thresholds range from 0.0 to 1.0 and are human-configurable.
+
+behaviors:
+  pocket_concealment:
+    name: "Pocket Concealment"
+    description: "Suspicious hand-to-pocket dwell and concealment interaction"
+    threshold: 0.65
+    enabled: true
+    min_dwell_frames: 4
+    proximity_hip_threshold: 0.22
+
+  under_clothing_concealment:
+    name: "Under-Clothing Concealment"
+    description: "Suspicious hand movement around torso and under-clothing insertion"
+    threshold: 0.65
+    enabled: true
+    min_dwell_frames: 4
+    proximity_torso_threshold: 0.22
+
+  backpack_concealment:
+    name: "Backpack Concealment"
+    description: "Suspicious hand interactions with shoulder or rear bag compartments"
+    threshold: 0.68
+    enabled: true
+    min_dwell_frames: 4
+    proximity_shoulder_threshold: 0.25
+
+  handbag_concealment:
+    name: "Handbag Concealment"
+    description: "Suspicious repeated hand-to-handbag reach and concealment"
+    threshold: 0.68
+    enabled: true
+    min_dwell_frames: 4
+    proximity_flank_threshold: 0.25

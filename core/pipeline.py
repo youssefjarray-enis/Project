@@ -1,0 +1,217 @@
+"""Master 6-Stage Computer Vision Pipeline for VisShop AI."""
+import time
+import logging
+from typing import Dict, Any, List, Optional, Tuple
+import numpy as np
+
+from core.video_capture import VideoCaptureStream
+from core.yolo_detector import YOLOPersonDetector
+from core.deepsort_tracker import MultiPersonTracker
+from core.pose_estimator import PoseEstimator
+from core.action_classifier import KinematicRuleBehaviorClassifier
+from core.false_alert_filter import FalseAlertFilter
+from core.alert_manager import AlertManager
+from core.overlay import VideoOverlayRenderer
+from database.database import DatabaseManager
+
+logger = logging.getLogger("VisShopAI.Pipeline")
+
+class SurveillancePipeline:
+    """End-to-end 6-stage video processing pipeline with object and pose interaction."""
+
+    def __init__(
+        self,
+        camera_id: str,
+        source: Any,
+        camera_name: str,
+        settings_config: Dict[str, Any],
+        thresholds_config: Dict[str, Any],
+        db_manager: DatabaseManager
+    ):
+        self.camera_id = camera_id
+        self.camera_name = camera_name
+        self.settings = settings_config
+        self.thresholds = thresholds_config
+        self.db = db_manager
+
+        # Operational state
+        self.is_running: bool = False
+        self.is_paused: bool = False
+
+        # Metrics
+        self.current_fps: float = 0.0
+        self.processing_latency_ms: float = 0.0
+
+        # Stage 1: Video Capture (preserves native aspect ratio for video files)
+        is_file = isinstance(source, str) and not (source.startswith("rtsp://") or source.startswith("http://") or source.isdigit())
+        native_res = None if is_file else (1280, 720)
+
+        self.capture = VideoCaptureStream(
+            source=source,
+            camera_id=camera_id,
+            target_resolution=native_res
+        )
+
+        # Stage 2: YOLO Detector (Person, Bags, Retail Items)
+        det_cfg = self.settings.get("detection", {})
+        self.detector = YOLOPersonDetector(
+            primary_model_path=det_cfg.get("primary_model", "models/yolo11n.pt"),
+            fallback_model_path=det_cfg.get("fallback_model", "models/yolov8n.pt"),
+            confidence_threshold=float(det_cfg.get("confidence_threshold", 0.25)),
+            iou_threshold=float(det_cfg.get("iou_threshold", 0.45)),
+            target_classes=det_cfg.get("target_classes", [0, 24, 26, 28, 39, 67]),
+            device_mode=self.settings.get("system", {}).get("device_mode", "auto")
+        )
+
+        # Stage 3: DeepSORT Tracker
+        trk_cfg = self.settings.get("tracking", {})
+        self.tracker = MultiPersonTracker(
+            max_age=trk_cfg.get("max_age", 30),
+            n_init=trk_cfg.get("n_init", 2),
+            nn_budget=trk_cfg.get("nn_budget", 100),
+            max_cosine_distance=float(trk_cfg.get("max_cosine_distance", 0.3)),
+            embedder=trk_cfg.get("embedder", "mobilenet")
+        )
+
+        # Stage 4: MediaPipe Pose Estimator & Skeleton
+        pose_cfg = self.settings.get("pose", {})
+        is_gpu = (self.detector.device == "cuda")
+        self.pose_estimator = PoseEstimator(
+            static_image_mode=False,
+            model_complexity=1,
+            min_detection_confidence=float(pose_cfg.get("min_detection_confidence", 0.3)),
+            min_tracking_confidence=float(pose_cfg.get("min_tracking_confidence", 0.3)),
+            adaptive_frame_skipping=pose_cfg.get("adaptive_frame_skipping", False),
+            frame_interval_cpu=pose_cfg.get("pose_frame_interval_cpu", 1),
+            frame_interval_gpu=pose_cfg.get("pose_frame_interval_gpu", 1),
+            is_gpu=is_gpu
+        )
+
+        # Stage 5: Action Classifier
+        self.classifier = KinematicRuleBehaviorClassifier()
+
+        # Stage 6: False Alert Filter & Alert Manager & Overlay
+        flt_cfg = self.settings.get("filter", {})
+        self.filter = FalseAlertFilter(
+            window_size=flt_cfg.get("sliding_window_size", 15),
+            activation_threshold=float(flt_cfg.get("hysteresis_activation", 0.65)),
+            deactivation_threshold=float(flt_cfg.get("hysteresis_deactivation", 0.35)),
+            cooldown_seconds=float(flt_cfg.get("cooldown_seconds", 3.0)),
+            min_interaction_frames=flt_cfg.get("min_interaction_frames", 3)
+        )
+
+        self.alert_manager = AlertManager(
+            db_manager=self.db,
+            thresholds_config=self.thresholds,
+            snapshot_dir=self.settings.get("storage", {}).get("snapshot_dir", "storage/snapshots")
+        )
+
+        self.overlay_renderer = VideoOverlayRenderer()
+
+    def process_single_frame(self) -> Tuple[bool, Optional[np.ndarray], Dict[str, Any]]:
+        """
+        Executes one full iteration of the 6-stage pipeline.
+        Returns:
+            (success: bool, annotated_frame: Optional[np.ndarray], telemetry: Dict[str, Any])
+        """
+        if self.is_paused:
+            time.sleep(0.05)
+            return False, None, {"status": "paused"}
+
+        t_start = time.perf_counter()
+
+        # Stage 1: Capture
+        ret, frame, frame_ts = self.capture.read_frame()
+        if not ret or frame is None:
+            return False, None, {"status": "no_frame"}
+
+        # Stage 2: YOLO Detection
+        raw_detections = self.detector.detect(frame)
+
+        # Separate persons, bags, and items
+        detected_bags = []
+        detected_items = []
+        for det in raw_detections:
+            cls_name = det.get("class_name", "")
+            if cls_name in ["backpack", "handbag", "suitcase"]:
+                detected_bags.append(det)
+            elif cls_name in ["bottle", "cup", "cell phone", "book"]:
+                detected_items.append(det)
+
+        formatted_detections = self.detector.format_for_deepsort(raw_detections)
+
+        # Stage 3: DeepSORT Tracking
+        active_tracks = self.tracker.update(formatted_detections, frame)
+
+        # Stage 4 & 5: Body Pose Estimation & Behavior Classification
+        track_ids = [t["track_id"] for t in active_tracks]
+        self.filter.cleanup_old_tracks(track_ids)
+
+        newly_flagged_alerts = []
+        all_poses = []
+
+        for track in active_tracks:
+            tid = track["track_id"]
+            bbox = track["box_xyxy"]
+
+            # Pose estimation
+            pose_data = self.pose_estimator.process_person(frame, tid, bbox)
+
+            if pose_data and pose_data.get("has_pose"):
+                all_poses.append(pose_data)
+                history = self.pose_estimator.get_history(tid)
+                recent_poses = history.get_recent(15) if history else [pose_data]
+
+                # Evaluate kinematic behavior & object interaction scores
+                raw_scores = self.classifier.evaluate(tid, recent_poses, detected_bags=detected_bags)
+
+                # Four-level anti-false-positive filtering
+                verdicts = self.filter.process(tid, raw_scores, current_time=frame_ts)
+
+                # Alert generation & database logging
+                events = self.alert_manager.process_verdicts(
+                    camera_id=self.camera_id,
+                    track_id=tid,
+                    bbox_xyxy=bbox,
+                    filter_verdicts=verdicts,
+                    current_frame=frame,
+                    timestamp=frame_ts
+                )
+                if events:
+                    newly_flagged_alerts.extend(events)
+
+        # Stage 6: Video Overlay with Skeletons, Bags & Telemetry
+        t_end = time.perf_counter()
+        latency_ms = (t_end - t_start) * 1000.0
+        self.processing_latency_ms = latency_ms
+        self.current_fps = self.capture.fps
+
+        annotated = self.overlay_renderer.render(
+            frame=frame,
+            tracks=active_tracks,
+            active_alerts=self.alert_manager.active_alerts,
+            fps=self.current_fps,
+            camera_name=self.camera_name,
+            processing_ms=self.processing_latency_ms,
+            detected_bags=detected_bags,
+            detected_items=detected_items,
+            all_poses=all_poses
+        )
+
+        telemetry = {
+            "fps": round(self.current_fps, 1),
+            "latency_ms": round(self.processing_latency_ms, 1),
+            "person_count": len(active_tracks),
+            "active_alerts_count": len(self.alert_manager.active_alerts),
+            "new_alerts": newly_flagged_alerts,
+            "device": self.detector.device
+        }
+
+        return True, annotated, telemetry
+
+    def release(self):
+        """Cleanly tears down all pipeline components."""
+        self.is_running = False
+        self.capture.release()
+        self.pose_estimator.close()
+        logger.info(f"Pipeline for {self.camera_id} cleanly released.")

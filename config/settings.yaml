@@ -1,0 +1,47 @@
+# VisShop AI - System Configuration
+system:
+  name: "VisShop AI Surveillance System"
+  version: "1.0.0"
+  device_mode: "auto"       # "auto", "cuda", "cpu"
+  log_level: "INFO"
+  structured_logging: true
+
+detection:
+  primary_model: "models/yolo11n.pt"
+  fallback_model: "models/yolov8n.pt"
+  confidence_threshold: 0.35
+  iou_threshold: 0.45
+  img_size: 640
+  target_classes: [0, 24, 26, 28, 39, 67]
+
+tracking:
+  max_age: 30
+  n_init: 2
+  nn_budget: 100
+  max_cosine_distance: 0.3
+  embedder: "mobilenet"
+
+pose:
+  static_image_mode: false
+  model_complexity: 1
+  min_detection_confidence: 0.30
+  min_tracking_confidence: 0.30
+  adaptive_frame_skipping: false
+  pose_frame_interval_cpu: 1
+  pose_frame_interval_gpu: 1
+  history_length: 30
+
+filter:
+  sliding_window_size: 15
+  hysteresis_activation: 0.60
+  hysteresis_deactivation: 0.35
+  cooldown_seconds: 3.0
+  min_interaction_frames: 3
+
+storage:
+  db_path: "storage/visshop.db"
+  snapshot_dir: "storage/snapshots"
+  log_dir: "storage/logs"
+  export_dir: "storage/exports"
+  retention_days: 30
+  max_snapshots_per_event: 1

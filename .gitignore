@@ -1,0 +1,26 @@
+# Byte-compiled / optimized / DLL files
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Environments
+.venv/
+env/
+venv/
+ENV/
+
+# System and logs
+*.log
+storage/logs/*.jsonl
+storage/logs/*.log
+storage/snapshots/*.jpg
+storage/*.db
+storage/*.sqlite
+
+# Model checkpoints (keep custom ones if small)
+models/*.pt
+!models/README.md
+
+# OS files
+.DS_Store
+Thumbs.db
