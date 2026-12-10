@@ -279,8 +279,10 @@ class VideoOverlayRenderer:
                     cv2.LINE_AA
                 )
 
-                # Subtitle tag with specific concealment category and confidence
-                tag_text = f"{b_name.upper()} ({conf * 100:.0f}%)"
+                # Subtitle tag with specific concealment category, hidden object, and confidence
+                concealed_objs = alert_info.get("concealed_objects", [])
+                obj_tag = f" [HIDDEN: {', '.join(concealed_objs[:2])}]" if concealed_objs else ""
+                tag_text = f"{b_name.upper()}{obj_tag} ({conf * 100:.0f}%)"
                 (tag_w, tag_h), _ = cv2.getTextSize(tag_text, text_font, 0.40, 1)
                 tag_y1 = by2 + 2
                 tag_y2 = min(h, tag_y1 + tag_h + 8)

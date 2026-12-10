@@ -4,6 +4,21 @@ import torch
 import logging
 import numpy as np
 from typing import List, Tuple, Dict, Any, Optional
+
+# Fallback YOLO_CONFIG_DIR when AppData\Roaming\Ultralytics is restricted
+if "YOLO_CONFIG_DIR" not in os.environ:
+    from pathlib import Path as _Path
+    _appdata_yolo = _Path(os.environ.get("APPDATA", "")) / "Ultralytics" / "settings.json"
+    try:
+        _exists = _appdata_yolo.exists()
+        if _exists:
+            with open(_appdata_yolo, "rb"):
+                pass
+    except (PermissionError, OSError):
+        _local_yolo_cfg = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "storage", ".ultralytics"))
+        os.makedirs(_local_yolo_cfg, exist_ok=True)
+        os.environ["YOLO_CONFIG_DIR"] = _local_yolo_cfg
+
 from ultralytics import YOLO
 
 logger = logging.getLogger("VisShopAI.YOLODetector")

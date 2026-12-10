@@ -162,6 +162,15 @@ def process_video(
                         f"  🔗 [FRAME {frame_idx}] OBJECT CONTACT: {ot['object_a_class'].upper()} "
                         f"<-> {ot['object_b_class'].upper()} (dist: {ot['distance_px']}px)"
                     )
+            for co in telemetry.get("concealed_objects", []):
+                key = ("concealed", co["track_id"], co["object_id"])
+                curr_touch_keys.add(key)
+                if key not in prev_touch_keys:
+                    print(
+                        f"  🕵️ [FRAME {frame_idx}] CONCEALED OBJECT: {co['object_class'].upper()} "
+                        f"by Person #{co['track_id']} -> {co['behavior_category'].upper()} "
+                        f"(Conf: {co['confidence']:.2f})"
+                    )
             prev_touch_keys = curr_touch_keys
 
             # Progress print

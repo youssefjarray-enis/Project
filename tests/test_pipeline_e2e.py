@@ -40,6 +40,8 @@ def test_pipeline_execution():
                 assert "touched_objects_count" in telemetry
                 assert "hand_object_touches" in telemetry
                 assert "object_object_touches" in telemetry
+                assert "concealed_objects_count" in telemetry
+                assert "concealed_objects" in telemetry
 
         assert frames_processed == 15
         print(f"End-to-End Pipeline test passed! Processed {frames_processed} frames. Latency: {pipeline.processing_latency_ms:.1f}ms")

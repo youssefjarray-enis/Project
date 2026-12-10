@@ -58,13 +58,15 @@ class FalseAlertFilter:
         activation_threshold: float = 0.68,
         deactivation_threshold: float = 0.35,
         cooldown_seconds: float = 3.0,
-        min_interaction_frames: int = 5
+        min_interaction_frames: int = 5,
+        sticky_active: bool = False,
     ):
         self.window_size = window_size
         self.activation_threshold = activation_threshold
         self.deactivation_threshold = deactivation_threshold
         self.cooldown_seconds = cooldown_seconds
         self.min_interaction_frames = min_interaction_frames
+        self.sticky_active = bool(sticky_active)
 
         self.track_states: Dict[int, TrackBehaviorState] = {}
 
@@ -126,8 +128,8 @@ class FalseAlertFilter:
                     state.is_active[b_name] = True
                     currently_active = True
             else:
-                # Remains active until smoothed score drops below deactivation_threshold
-                if smoothed < self.deactivation_threshold:
+                # Remains active permanently if sticky_active, else until smoothed drops below deactivation
+                if not self.sticky_active and smoothed < self.deactivation_threshold:
                     state.is_active[b_name] = False
                     currently_active = False
 

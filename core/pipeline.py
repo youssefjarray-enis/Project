@@ -13,6 +13,7 @@ from core.false_alert_filter import FalseAlertFilter
 from core.alert_manager import AlertManager
 from core.overlay import VideoOverlayRenderer
 from core.object_touch_detector import ObjectTouchDetector
+from core.concealment_tracker import ObjectConcealmentTracker, BAG_CLASSES
 from database.database import DatabaseManager
 
 logger = logging.getLogger("VisShopAI.Pipeline")
@@ -74,37 +75,47 @@ class SurveillancePipeline:
             embedder=trk_cfg.get("embedder", "mobilenet")
         )
 
-        # Stage 4: MediaPipe Pose Estimator & Skeleton
+        # Stage 4: MediaPipe Pose Estimator & Skeleton (per-person ROI crop)
         pose_cfg = self.settings.get("pose", {})
         is_gpu = (self.detector.device == "cuda")
         self.pose_estimator = PoseEstimator(
-            static_image_mode=False,
-            model_complexity=1,
+            static_image_mode=bool(pose_cfg.get("static_image_mode", True)),
+            model_complexity=int(pose_cfg.get("model_complexity", 1)),
             min_detection_confidence=float(pose_cfg.get("min_detection_confidence", 0.3)),
             min_tracking_confidence=float(pose_cfg.get("min_tracking_confidence", 0.3)),
             adaptive_frame_skipping=pose_cfg.get("adaptive_frame_skipping", False),
             frame_interval_cpu=pose_cfg.get("pose_frame_interval_cpu", 1),
             frame_interval_gpu=pose_cfg.get("pose_frame_interval_gpu", 1),
-            is_gpu=is_gpu
+            is_gpu=is_gpu,
+            use_roi_crop=bool(pose_cfg.get("use_roi_crop", True)),
+            roi_padding=float(pose_cfg.get("roi_padding", 0.15)),
+            history_length=int(pose_cfg.get("history_length", 30)),
         )
 
-        # Stage 5: Action Classifier
-        self.classifier = KinematicRuleBehaviorClassifier()
+        # Stage 5: Action Classifier parameterized from thresholds.yaml
+        self.classifier = KinematicRuleBehaviorClassifier.from_thresholds_config(self.thresholds)
 
         # Stage 6: False Alert Filter & Alert Manager & Overlay
         flt_cfg = self.settings.get("filter", {})
+        conceal_cfg = self.thresholds.get("object_concealment", {})
+        sticky_suspicious = bool(
+            flt_cfg.get("sticky_suspicious", conceal_cfg.get("sticky_suspicious", True))
+        )
+
         self.filter = FalseAlertFilter(
             window_size=flt_cfg.get("sliding_window_size", 15),
             activation_threshold=float(flt_cfg.get("hysteresis_activation", 0.65)),
             deactivation_threshold=float(flt_cfg.get("hysteresis_deactivation", 0.35)),
             cooldown_seconds=float(flt_cfg.get("cooldown_seconds", 3.0)),
-            min_interaction_frames=flt_cfg.get("min_interaction_frames", 3)
+            min_interaction_frames=flt_cfg.get("min_interaction_frames", 3),
+            sticky_active=sticky_suspicious,
         )
 
         self.alert_manager = AlertManager(
             db_manager=self.db,
             thresholds_config=self.thresholds,
-            snapshot_dir=self.settings.get("storage", {}).get("snapshot_dir", "storage/snapshots")
+            snapshot_dir=self.settings.get("storage", {}).get("snapshot_dir", "storage/snapshots"),
+            sticky_suspicious=sticky_suspicious,
         )
 
         touch_cfg = self.settings.get("object_touch", {})
@@ -117,6 +128,21 @@ class SurveillancePipeline:
             same_object_iou_threshold=float(touch_cfg.get("same_object_iou_threshold", 0.70)),
             min_touch_frames=int(touch_cfg.get("min_touch_frames", 1)),
             ignored_classes=det_cfg.get("ignored_object_classes")
+        )
+
+        self.concealment_tracker = ObjectConcealmentTracker(
+            enabled=bool(conceal_cfg.get("enabled", True)),
+            min_touch_frames=int(conceal_cfg.get("min_touch_frames", 2)),
+            disappear_confirm_frames=int(conceal_cfg.get("disappear_confirm_frames", 4)),
+            max_touch_gap_frames=int(conceal_cfg.get("max_touch_gap_frames", 45)),
+            concealment_hold_frames=int(conceal_cfg.get("concealment_hold_frames", 15)),
+            concealment_boost_score=float(conceal_cfg.get("concealment_boost_score", 0.90)),
+            min_move_from_init_px=float(conceal_cfg.get("min_move_from_init_px", 25.0)),
+            min_move_from_init_diag_ratio=float(conceal_cfg.get("min_move_from_init_diag_ratio", 0.45)),
+            near_body_stable_frames=int(conceal_cfg.get("near_body_stable_frames", 8)),
+            near_body_stability_tol=float(conceal_cfg.get("near_body_stability_tol", 0.15)),
+            near_body_boost_score=float(conceal_cfg.get("near_body_boost_score", 0.85)),
+            sticky_suspicious=sticky_suspicious,
         )
 
         self.overlay_renderer = VideoOverlayRenderer()
@@ -141,14 +167,16 @@ class SurveillancePipeline:
         # Stage 2: YOLO Detection
         raw_detections = self.detector.detect(frame)
 
-        # Separate persons, bags, and items
+        # Separate persons, bags, and all non-ignored retail items
         detected_bags = []
         detected_items = []
         for det in raw_detections:
-            cls_name = det.get("class_name", "")
-            if cls_name in ["backpack", "handbag", "suitcase"]:
+            cls_name = str(det.get("class_name", "")).strip().lower()
+            if not cls_name or cls_name in self.touch_detector.ignored_classes:
+                continue
+            if cls_name in BAG_CLASSES:
                 detected_bags.append(det)
-            elif cls_name in ["bottle", "cup", "cell phone", "book"]:
+            else:
                 detected_items.append(det)
 
         formatted_detections = self.detector.format_for_deepsort(raw_detections)
@@ -156,9 +184,13 @@ class SurveillancePipeline:
         # Stage 3: DeepSORT Tracking
         active_tracks = self.tracker.update(formatted_detections, frame)
 
-        # Stage 4 & 5: Body Pose Estimation & Behavior Classification
-        track_ids = [t["track_id"] for t in active_tracks]
-        self.filter.cleanup_old_tracks(track_ids)
+        # Stage 4: Per-person ROI Pose Estimation
+        # Keep alive tracks across brief 1-2 frame detection gaps until DeepSORT prunes them
+        live_track_ids = list(self.tracker.tracks.keys())
+        self.filter.cleanup_old_tracks(live_track_ids)
+        self.pose_estimator.cleanup_old_tracks(live_track_ids)
+        self.concealment_tracker.cleanup_old_tracks(live_track_ids)
+        self.alert_manager.cleanup_old_tracks(live_track_ids)
 
         newly_flagged_alerts = []
         all_poses = []
@@ -167,41 +199,64 @@ class SurveillancePipeline:
         for track in active_tracks:
             tid = track["track_id"]
             bbox = track["box_xyxy"]
-
-            # Pose estimation
             pose_data = self.pose_estimator.process_person(frame, tid, bbox)
-
             if pose_data and pose_data.get("has_pose"):
                 all_poses.append(pose_data)
                 poses_by_track[tid] = pose_data
-                history = self.pose_estimator.get_history(tid)
-                recent_poses = history.get_recent(15) if history else [pose_data]
 
-                # Evaluate kinematic behavior & object interaction scores
-                raw_scores = self.classifier.evaluate(tid, recent_poses, detected_bags=detected_bags)
-
-                # Four-level anti-false-positive filtering
-                verdicts = self.filter.process(tid, raw_scores, current_time=frame_ts)
-
-                # Alert generation & database logging
-                events = self.alert_manager.process_verdicts(
-                    camera_id=self.camera_id,
-                    track_id=tid,
-                    bbox_xyxy=bbox,
-                    filter_verdicts=verdicts,
-                    current_frame=frame,
-                    timestamp=frame_ts
-                )
-                if events:
-                    newly_flagged_alerts.extend(events)
-
-        # Stage 5b: Hand <-> Object and Object <-> Object touch detection
+        # Stage 5a: Hand <-> Object and Object <-> Object touch detection
         touch_result = self.touch_detector.detect_touches(
             raw_detections=raw_detections,
             tracks=active_tracks,
             poses_by_track=poses_by_track,
             frame_shape=frame.shape[:2]
         )
+
+        # Stage 5b: Track touched objects and detect concealment when a touched item disappears
+        concealment_result = self.concealment_tracker.update(
+            tracks=active_tracks,
+            touch_result=touch_result,
+            poses_by_track=poses_by_track,
+            detected_bags=detected_bags,
+            frame_shape=frame.shape[:2],
+            current_time=frame_ts,
+        )
+        person_contexts = concealment_result["person_contexts"]
+
+        # Stage 5c & 6: Object-Guided Behavior Classification, Filtering & Alerting
+        for track in active_tracks:
+            tid = track["track_id"]
+            bbox = track["box_xyxy"]
+            pose_data = poses_by_track.get(tid)
+            person_ctx = person_contexts.get(tid)
+            has_concealed = bool(person_ctx and person_ctx.get("concealed_objects"))
+
+            if not pose_data and not has_concealed:
+                continue
+
+            history = self.pose_estimator.get_history(tid)
+            recent_poses = history.get_recent(15) if history else ([pose_data] if pose_data else [])
+
+            raw_scores = self.classifier.evaluate(
+                tid,
+                recent_poses,
+                detected_bags=detected_bags,
+                touch_context=person_ctx,
+            )
+
+            verdicts = self.filter.process(tid, raw_scores, current_time=frame_ts)
+
+            events = self.alert_manager.process_verdicts(
+                camera_id=self.camera_id,
+                track_id=tid,
+                bbox_xyxy=bbox,
+                filter_verdicts=verdicts,
+                current_frame=frame,
+                timestamp=frame_ts,
+                concealed_objects=person_ctx.get("concealed_objects") if person_ctx else None,
+            )
+            if events:
+                newly_flagged_alerts.extend(events)
 
         # Stage 6: Video Overlay with Skeletons, Touched Objects & Telemetry
         t_end = time.perf_counter()
@@ -234,6 +289,8 @@ class SurveillancePipeline:
             "touched_objects": touch_result["touched_objects"],
             "hand_object_touches": touch_result["hand_object_touches"],
             "object_object_touches": touch_result["object_object_touches"],
+            "concealed_objects_count": len(concealment_result["concealed_objects"]),
+            "concealed_objects": concealment_result["concealed_objects"],
         }
 
         return True, annotated, telemetry
