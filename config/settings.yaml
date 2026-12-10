@@ -5,6 +5,8 @@ system:
   device_mode: "auto"       # "auto", "cuda", "cpu"
   log_level: "INFO"
   structured_logging: true
+  auto_scale_thresholds_by_fps: true
+  reference_fps: 30.0
 
 detection:
   primary_model: "models/yolo11n.pt"
@@ -53,7 +55,9 @@ tracking:
   embedder: "mobilenet"
 
 pose:
-  static_image_mode: false
+  static_image_mode: true
+  use_roi_crop: true
+  roi_padding: 0.15
   model_complexity: 1
   min_detection_confidence: 0.30
   min_tracking_confidence: 0.30
@@ -68,6 +72,7 @@ filter:
   hysteresis_deactivation: 0.35
   cooldown_seconds: 3.0
   min_interaction_frames: 3
+  sticky_suspicious: true
 
 storage:
   db_path: "storage/visshop.db"

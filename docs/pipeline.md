@@ -26,11 +26,10 @@
 - Employs adaptive frame skipping: skips intermediate frames on CPU to preserve high throughput while caching trajectory continuity.
 
 ### Stage 5: Modular Behavior Classification (`core/action_classifier.py`)
-Computes four independent behavioral confidence scores ($0.0 \le S \le 1.0$):
+Computes three independent behavioral confidence scores ($0.0 \le S \le 1.0$):
 1. **Pocket Concealment:** Hand-to-hip proximity, dwell duration below waistband, downward reach.
 2. **Under-Clothing Concealment:** Hand dwell inside torso core (between shoulders and hips), inward trajectory.
 3. **Backpack Concealment:** Hand reaches behind neck/shoulder region, manipulation dwell near rear straps.
-4. **Handbag Concealment:** Hand reaches lateral flank/hip region with repeated oscillating dwell.
 
 ### Stage 6: Four-Level Anti-False-Positive Filter (`core/false_alert_filter.py`)
 1. **Level 1 (Contextual Rules):** Requires minimum sustained kinematic dwell (default: 5 frames) and proximity thresholds.

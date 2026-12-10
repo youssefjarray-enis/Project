@@ -1,0 +1,1318 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>VisShop AI — Présentation Technique (10 Slides)</title>
+  <style>
+    :root {
+      --bg-dark: #0b1120;
+      --bg-card: #111827;
+      --bg-card-alt: #172033;
+      --border: #1e293b;
+      --border-accent: #334155;
+      --text-main: #f1f5f9;
+      --text-muted: #94a3b8;
+      --accent-cyan: #22d3ee;
+      --accent-blue: #3b82f6;
+      --accent-indigo: #6366f1;
+      --accent-emerald: #10b981;
+      --accent-amber: #f59e0b;
+      --accent-rose: #f43f5e;
+      --accent-purple: #a855f7;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      background: var(--bg-dark);
+      color: var(--text-main);
+      font-family: 'Segoe UI', system-ui, -apple-system, BlinkMacSystemFont, Roboto, sans-serif;
+      overflow: hidden;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    /* Top Bar */
+    .topbar {
+      position: fixed;
+      top: 0;
+      left: 0;
+      right: 0;
+      height: 48px;
+      background: rgba(11, 17, 32, 0.92);
+      backdrop-filter: blur(10px);
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 24px;
+      z-index: 100;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-weight: 700;
+      font-size: 14px;
+      letter-spacing: 0.4px;
+      color: var(--text-main);
+    }
+
+    .brand-dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      background: linear-gradient(135deg, var(--accent-cyan), var(--accent-blue));
+      box-shadow: 0 0 10px rgba(34, 211, 238, 0.6);
+    }
+
+    .controls {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .btn {
+      background: var(--bg-card-alt);
+      border: 1px solid var(--border-accent);
+      color: var(--text-main);
+      padding: 6px 12px;
+      border-radius: 6px;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+
+    .btn:hover {
+      border-color: var(--accent-cyan);
+      color: var(--accent-cyan);
+    }
+
+    .slide-counter {
+      font-size: 13px;
+      color: var(--text-muted);
+      font-variant-numeric: tabular-nums;
+      min-width: 64px;
+      text-align: center;
+    }
+
+    /* Progress Bar */
+    .progress-track {
+      position: fixed;
+      top: 48px;
+      left: 0;
+      right: 0;
+      height: 3px;
+      background: var(--border);
+      z-index: 99;
+    }
+
+    .progress-fill {
+      height: 100%;
+      width: 10%;
+      background: linear-gradient(90deg, var(--accent-cyan), var(--accent-blue), var(--accent-purple));
+      transition: width 0.3s ease;
+    }
+
+    /* Deck Viewport */
+    .deck {
+      position: relative;
+      width: 100%;
+      height: calc(100vh - 51px);
+      margin-top: 51px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 22px 32px;
+    }
+
+    .slide {
+      display: none;
+      width: 100%;
+      max-width: 1240px;
+      height: 100%;
+      max-height: 700px;
+      background: radial-gradient(circle at top right, rgba(59, 130, 246, 0.08), transparent 45%),
+                  radial-gradient(circle at bottom left, rgba(34, 211, 238, 0.06), transparent 40%),
+                  var(--bg-card);
+      border: 1px solid var(--border-accent);
+      border-radius: 16px;
+      padding: 36px 44px;
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55);
+      flex-direction: column;
+      justify-content: space-between;
+      overflow: hidden;
+      animation: fadeSlide 0.25s ease-out;
+    }
+
+    .slide.active {
+      display: flex;
+    }
+
+    @keyframes fadeSlide {
+      from { opacity: 0; transform: translateY(8px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    /* Slide Header */
+    .slide-header {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      border-bottom: 1px solid var(--border);
+      padding-bottom: 14px;
+      margin-bottom: 18px;
+      gap: 16px;
+    }
+
+    .kicker {
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 1.4px;
+      color: var(--accent-cyan);
+      margin-bottom: 4px;
+    }
+
+    h1 {
+      font-size: 42px;
+      line-height: 1.15;
+      font-weight: 800;
+      background: linear-gradient(135deg, #ffffff 30%, #93c5fd 100%);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+
+    h2 {
+      font-size: 27px;
+      line-height: 1.2;
+      font-weight: 700;
+      color: #ffffff;
+    }
+
+    h3 {
+      font-size: 15px;
+      font-weight: 700;
+      color: var(--text-main);
+      margin-bottom: 8px;
+    }
+
+    .subtitle {
+      font-size: 16px;
+      color: var(--text-muted);
+      line-height: 1.5;
+    }
+
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 700;
+      border: 1px solid var(--border-accent);
+      background: var(--bg-card-alt);
+      color: var(--text-muted);
+      white-space: nowrap;
+    }
+
+    .pill.cyan { border-color: rgba(34,211,238,0.4); color: var(--accent-cyan); background: rgba(34,211,238,0.08); }
+    .pill.emerald { border-color: rgba(16,185,129,0.4); color: var(--accent-emerald); background: rgba(16,185,129,0.08); }
+    .pill.amber { border-color: rgba(245,158,11,0.4); color: var(--accent-amber); background: rgba(245,158,11,0.08); }
+    .pill.rose { border-color: rgba(244,63,94,0.4); color: var(--accent-rose); background: rgba(244,63,94,0.08); }
+    .pill.purple { border-color: rgba(168,85,247,0.4); color: var(--accent-purple); background: rgba(168,85,247,0.08); }
+
+    /* Grids & Cards */
+    .slide-body {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      gap: 16px;
+      min-height: 0;
+    }
+
+    .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
+    .grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
+    .grid-4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; }
+    .grid-1-2 { display: grid; grid-template-columns: 1.05fr 1.35fr; gap: 22px; align-items: center; }
+
+    .card {
+      background: var(--bg-card-alt);
+      border: 1px solid var(--border-accent);
+      border-radius: 12px;
+      padding: 16px 18px;
+    }
+
+    .card.accent-cyan { border-top: 3px solid var(--accent-cyan); }
+    .card.accent-blue { border-top: 3px solid var(--accent-blue); }
+    .card.accent-emerald { border-top: 3px solid var(--accent-emerald); }
+    .card.accent-amber { border-top: 3px solid var(--accent-amber); }
+    .card.accent-rose { border-top: 3px solid var(--accent-rose); }
+    .card.accent-purple { border-top: 3px solid var(--accent-purple); }
+
+    .stat-value {
+      font-size: 34px;
+      font-weight: 800;
+      line-height: 1.1;
+      margin-bottom: 6px;
+    }
+
+    .stat-label {
+      font-size: 13px;
+      color: var(--text-muted);
+      line-height: 1.4;
+    }
+
+    ul.clean {
+      list-style: none;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    ul.clean li {
+      position: relative;
+      padding-left: 18px;
+      font-size: 13.5px;
+      line-height: 1.45;
+      color: #cbd5e1;
+    }
+
+    ul.clean li::before {
+      content: "▸";
+      position: absolute;
+      left: 0;
+      color: var(--accent-cyan);
+      font-weight: 700;
+    }
+
+    code {
+      font-family: 'Cascadia Code', 'Fira Code', Consolas, monospace;
+      font-size: 12px;
+      background: rgba(15, 23, 42, 0.85);
+      border: 1px solid var(--border-accent);
+      padding: 1px 6px;
+      border-radius: 4px;
+      color: var(--accent-cyan);
+    }
+
+    .callout {
+      background: rgba(34, 211, 238, 0.07);
+      border-left: 4px solid var(--accent-cyan);
+      padding: 12px 16px;
+      border-radius: 0 8px 8px 0;
+      font-size: 13px;
+      line-height: 1.45;
+      color: #e2e8f0;
+    }
+
+    .callout.warn {
+      background: rgba(245, 158, 11, 0.08);
+      border-left-color: var(--accent-amber);
+    }
+
+    .callout.danger {
+      background: rgba(244, 63, 94, 0.08);
+      border-left-color: var(--accent-rose);
+    }
+
+    .callout.success {
+      background: rgba(16, 185, 129, 0.08);
+      border-left-color: var(--accent-emerald);
+    }
+
+    /* Slide Footer */
+    .slide-footer {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      border-top: 1px solid var(--border);
+      padding-top: 10px;
+      margin-top: 12px;
+      font-size: 11.5px;
+      color: var(--text-muted);
+    }
+
+    /* Title Slide Specific */
+    .hero-wrap {
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      gap: 20px;
+      height: 100%;
+    }
+
+    .badge-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+    }
+
+    /* Tables */
+    table.mini {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 12.5px;
+    }
+
+    table.mini th, table.mini td {
+      text-align: left;
+      padding: 8px 10px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    table.mini th {
+      color: var(--accent-cyan);
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 0.6px;
+    }
+
+    table.mini td {
+      color: #cbd5e1;
+    }
+
+    /* Flow Steps */
+    .flow-row {
+      display: flex;
+      align-items: stretch;
+      gap: 10px;
+    }
+
+    .flow-box {
+      flex: 1;
+      background: var(--bg-card-alt);
+      border: 1px solid var(--border-accent);
+      border-radius: 10px;
+      padding: 12px 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .flow-arrow {
+      display: flex;
+      align-items: center;
+      color: var(--accent-cyan);
+      font-size: 18px;
+      font-weight: 800;
+    }
+
+    /* Overview Grid Modal */
+    .overview-modal {
+      display: none;
+      position: fixed;
+      inset: 48px 0 0 0;
+      background: rgba(11, 17, 32, 0.96);
+      z-index: 200;
+      padding: 28px 40px;
+      overflow-y: auto;
+    }
+
+    .overview-modal.open {
+      display: block;
+    }
+
+    .overview-grid {
+      max-width: 1200px;
+      margin: 0 auto;
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+      gap: 16px;
+    }
+
+    .thumb-card {
+      background: var(--bg-card-alt);
+      border: 1px solid var(--border-accent);
+      border-radius: 10px;
+      padding: 16px;
+      cursor: pointer;
+      transition: transform 0.15s ease, border-color 0.15s ease;
+    }
+
+    .thumb-card:hover {
+      transform: translateY(-2px);
+      border-color: var(--accent-cyan);
+    }
+
+    .thumb-card.current {
+      border-color: var(--accent-cyan);
+      box-shadow: 0 0 0 1px var(--accent-cyan);
+    }
+
+    /* Print / PDF Export */
+    @media print {
+      html, body {
+        background: #0b1120 !important;
+        overflow: visible !important;
+        height: auto !important;
+        -webkit-print-color-adjust: exact;
+        print-color-adjust: exact;
+      }
+      .topbar, .progress-track, .overview-modal { display: none !important; }
+      .deck {
+        display: block !important;
+        margin: 0 !important;
+        padding: 0 !important;
+        height: auto !important;
+      }
+      .slide {
+        display: flex !important;
+        page-break-after: always;
+        break-after: page;
+        height: 100vh !important;
+        max-height: none !important;
+        max-width: none !important;
+        border-radius: 0 !important;
+        box-shadow: none !important;
+      }
+    }
+  </style>
+</head>
+<body>
+
+  <!-- Top Navigation Bar -->
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand-dot"></span>
+      <span>VisShop AI — Présentation du Projet</span>
+    </div>
+    <div class="controls">
+      <button class="btn" id="btnOverview" title="Vue d'ensemble (G)">☰ Sommaire</button>
+      <button class="btn" id="btnPrev" title="Précédent (←)">← Précédent</button>
+      <span class="slide-counter" id="slideCounter">1 / 10</span>
+      <button class="btn" id="btnNext" title="Suivant (→)">Suivant →</button>
+      <button class="btn" id="btnFullscreen" title="Plein écran (F)">⛶</button>
+      <button class="btn" onclick="window.print()" title="Exporter en PDF">⎙ PDF</button>
+    </div>
+  </header>
+
+  <div class="progress-track"><div class="progress-fill" id="progressFill"></div></div>
+
+  <!-- Presentation Deck -->
+  <main class="deck">
+
+    <!-- ==================== SLIDE 1: TITRE ==================== -->
+    <section class="slide active" data-title="Page de Titre — VisShop AI">
+      <div class="hero-wrap">
+        <div class="badge-row">
+          <span class="pill cyan">Projet Computer Vision • GI2</span>
+          <span class="pill emerald">Temps Réel • 6 Étapes</span>
+          <span class="pill purple">Zéro Reconnaissance Faciale</span>
+        </div>
+
+        <div>
+          <h1>VisShop AI</h1>
+          <p class="subtitle" style="font-size: 20px; margin-top: 10px; max-width: 880px; color: #cbd5e1;">
+            Système intelligent de surveillance retail pour la détection explicable de comportements de dissimulation en magasin par Vision par Ordinateur.
+          </p>
+        </div>
+
+        <div class="grid-4">
+          <div class="card accent-cyan">
+            <div class="stat-value" style="font-size: 22px; color: var(--accent-cyan);">YOLOv11n / v8n</div>
+            <div class="stat-label">Détection personnes, sacs &amp; articles de rayon</div>
+          </div>
+          <div class="card accent-blue">
+            <div class="stat-value" style="font-size: 22px; color: var(--accent-blue);">DeepSORT</div>
+            <div class="stat-label">Suivi multi-personnes sans identification biométrique</div>
+          </div>
+          <div class="card accent-purple">
+            <div class="stat-value" style="font-size: 22px; color: var(--accent-purple);">MediaPipe Pose</div>
+            <div class="stat-label">33 points squelettiques + mains sur ROI individuels</div>
+          </div>
+          <div class="card accent-emerald">
+            <div class="stat-value" style="font-size: 22px; color: var(--accent-emerald);">34 Tests OK</div>
+            <div class="stat-label">Suite <code>pytest</code> unitaire &amp; intégration E2E validée</div>
+          </div>
+        </div>
+
+        <div class="callout">
+          <strong>Déploiement Responsable (Human-in-the-Loop) :</strong> VisShop AI est un outil d'assistance à la sécurité. Il ne détermine pas la culpabilité et ne remplace pas le jugement humain : chaque alerte est soumise à validation manuelle par un opérateur.
+        </div>
+      </div>
+
+      <div class="slide-footer">
+        <span>VisShop AI • Architecture &amp; Pipeline de Vision par Ordinateur</span>
+        <span>Slide 1 / 10 • Utilisez ← / → pour naviguer</span>
+      </div>
+    </section>
+
+    <!-- ==================== SLIDE 2: STATISTIQUES ==================== -->
+    <section class="slide" data-title="Statistiques & Contexte Économique">
+      <div class="slide-header">
+        <div>
+          <div class="kicker">01 • Contexte &amp; Chiffres Clés</div>
+          <h2>Statistiques du Vol à l'Étalage &amp; Pertes Retail</h2>
+        </div>
+        <span class="pill amber">Source : NRF National Retail Security Survey</span>
+      </div>
+
+      <div class="slide-body">
+        <div class="grid-3">
+          <div class="card accent-rose">
+            <div class="stat-value" style="color: var(--accent-rose);">112,1 Md$</div>
+            <div class="stat-label">Pertes annuelles totales (<em>retail shrink</em>), en hausse par rapport à 93,9 Md$ l'année précédente.</div>
+          </div>
+          <div class="card accent-amber">
+            <div class="stat-value" style="color: var(--accent-amber);">1,6 %</div>
+            <div class="stat-label">Taux moyen de démarque inconnue sur le chiffre d'affaires total (contre 1,4 % auparavant).</div>
+          </div>
+          <div class="card accent-cyan">
+            <div class="stat-value" style="color: var(--accent-cyan);">36 %</div>
+            <div class="stat-label">Part attribuée directement au <strong>vol externe</strong> (<em>shoplifting</em> &amp; crime organisé - ORC).</div>
+          </div>
+        </div>
+
+        <div class="grid-1-2">
+          <div class="card" style="display: flex; align-items: center; gap: 20px;">
+            <svg width="170" height="170" viewBox="0 0 180 180" aria-label="Répartition des pertes">
+              <circle cx="90" cy="90" r="64" fill="none" stroke="#1e293b" stroke-width="24"></circle>
+              <!-- Circonférence = 2 * pi * 64 = 402.12 -->
+              <!-- 36% Vol Externe -> 144.76 -->
+              <circle cx="90" cy="90" r="64" fill="none" stroke="#f43f5e" stroke-width="24"
+                      stroke-dasharray="144.76 402.12" stroke-dashoffset="0" transform="rotate(-90 90 90)"></circle>
+              <!-- 29% Vol Interne -> 116.61 -->
+              <circle cx="90" cy="90" r="64" fill="none" stroke="#f59e0b" stroke-width="24"
+                      stroke-dasharray="116.61 402.12" stroke-dashoffset="-144.76" transform="rotate(-90 90 90)"></circle>
+              <!-- 27% Erreurs Process -> 108.57 -->
+              <circle cx="90" cy="90" r="64" fill="none" stroke="#3b82f6" stroke-width="24"
+                      stroke-dasharray="108.57 402.12" stroke-dashoffset="-261.37" transform="rotate(-90 90 90)"></circle>
+              <!-- 8% Autres -> 32.17 -->
+              <circle cx="90" cy="90" r="64" fill="none" stroke="#64748b" stroke-width="24"
+                      stroke-dasharray="32.17 402.12" stroke-dashoffset="-369.94" transform="rotate(-90 90 90)"></circle>
+              <text x="90" y="86" text-anchor="middle" fill="#ffffff" font-size="22" font-weight="800">65 %</text>
+              <text x="90" y="106" text-anchor="middle" fill="#94a3b8" font-size="11">Vols cumulés</text>
+            </svg>
+            <div style="display: flex; flex-direction: column; gap: 8px; font-size: 13px;">
+              <div><span style="color:#f43f5e;">■</span> <strong>36 %</strong> Vol externe (Shoplifting)</div>
+              <div><span style="color:#f59e0b;">■</span> <strong>29 %</strong> Vol interne (Employés)</div>
+              <div><span style="color:#3b82f6;">■</span> <strong>27 %</strong> Erreurs admin / processus</div>
+              <div><span style="color:#64748b;">■</span> <strong>8 %</strong> Autres / écarts inconnus</div>
+            </div>
+          </div>
+
+          <div class="card">
+            <h3>Pourquoi la vidéosurveillance manuelle ne suffit plus ?</h3>
+            <ul class="clean">
+              <li><strong>Saturation cognitive des opérateurs :</strong> surveiller des dizaines de flux CCTV simultanés entraîne une chute rapide de l'attention après 20 minutes.</li>
+              <li><strong>Analyse a posteriori (réactive) :</strong> les caméras classiques servent surtout après constatation des pertes, sans alerte temps réel.</li>
+              <li><strong>Pression sur les zones autonomes :</strong> le développement des caisses en libre-service et rayons sans vendeur amplifie le risque de dissimulation discrète.</li>
+              <li><strong>Besoin d'explicabilité :</strong> un système automatisé doit prouver <em>quel objet</em> a été touché et <em>comment</em> il a été dissimulé.</li>
+            </ul>
+          </div>
+        </div>
+      </div>
+
+      <div class="slide-footer">
+        <span>Référence : NRF National Retail Security Survey (112,1 Md$ shrink, 1,6 % taux moyen, 36 % vol externe)</span>
+        <span>Slide 2 / 10</span>
+      </div>
+    </section>
+
+    <!-- ==================== SLIDE 3: PROBLÉMATIQUE ==================== -->
+    <section class="slide" data-title="Problématique & Verrous Techniques">
+      <div class="slide-header">
+        <div>
+          <div class="kicker">02 • Problématique Scientifique</div>
+          <h2>Défis de la Détection Automatique de Dissimulation</h2>
+        </div>
+        <span class="pill rose">Enjeux Vision &amp; Éthique</span>
+      </div>
+
+      <div class="slide-body">
+        <div class="callout warn" style="font-size: 14.5px;">
+          <strong>Problématique centrale :</strong> Comment détecter en temps réel des gestes de dissimulation d'articles sur des flux vidéo multi-personnes tout en évitant les faux positifs sur les gestes normaux, sans recourir à la reconnaissance faciale ?
+        </div>
+
+        <div class="grid-2">
+          <div class="card accent-rose">
+            <h3>1. Ambiguïté des gestes sur la pose seule</h3>
+            <p class="stat-label" style="margin-bottom: 8px;">Un client qui met la main dans sa poche (téléphone, clés) ou croise les bras sur le torse produit une cinématique proche d'une dissimulation.</p>
+            <ul class="clean">
+              <li>Une approche <em>100 % squelette</em> génère trop de fausses alertes.</li>
+              <li>Nécessité de coupler la pose avec la détection d'<strong>interaction main–objet</strong>.</li>
+            </ul>
+          </div>
+
+          <div class="card accent-amber">
+            <h3>2. Occlusion &amp; Disparition d'article</h3>
+            <p class="stat-label" style="margin-bottom: 8px;">Lorsqu'un produit est glissé sous un vêtement ou dans un sac à dos, le détecteur YOLO perd immédiatement l'objet.</p>
+            <ul class="clean">
+              <li>Il faut mémoriser l'objet avant sa disparition (position initiale + historique de contact).</li>
+              <li>Distinguer une vraie dissimulation d'un simple scintillement (<em>flicker</em>) de détection sur 1–2 frames.</li>
+            </ul>
+          </div>
+
+          <div class="card accent-blue">
+            <h3>3. Variabilité d'échelle &amp; de FPS vidéo</h3>
+            <p class="stat-label" style="margin-bottom: 8px;">Selon l'éloignement de la caméra ou la cadence vidéo (15 FPS vs 30 FPS vs 60 FPS), distances en pixels et durées fixes échouent.</p>
+            <ul class="clean">
+              <li>Normalisation spatiale indispensable par la hauteur du torse.</li>
+              <li>Adaptation dynamique des seuils en frames selon le FPS source.</li>
+            </ul>
+          </div>
+
+          <div class="card accent-purple">
+            <h3>4. Exigence Éthique &amp; Temps Réel</h3>
+            <p class="stat-label" style="margin-bottom: 8px;">Respecter la vie privée (RGPD) et rester exploitable sur CPU ou GPU standard.</p>
+            <ul class="clean">
+              <li>Aucun embedding facial ni identification biométrique stockée.</li>
+              <li>Système d'aide à la décision avec audit immuable et validation humaine.</li>
+            </ul>
+          </div>
+        </div>
+      </div>
+
+      <div class="slide-footer">
+        <span>VisShop AI • Passage d'une analyse heuristique naïve à une détection guidée par l'objet</span>
+        <span>Slide 3 / 10</span>
+      </div>
+    </section>
+
+    <!-- ==================== SLIDE 4: SOLUTION & OBJECTIFS ==================== -->
+    <section class="slide" data-title="Solution Proposée & Objectifs">
+      <div class="slide-header">
+        <div>
+          <div class="kicker">03 • Approche Proposée</div>
+          <h2>VisShop AI : Détection Guidée par l'Objet &amp; la Cinématique</h2>
+        </div>
+        <span class="pill emerald">3 Comportements Cibles</span>
+      </div>
+
+      <div class="slide-body">
+        <div class="grid-3">
+          <div class="card accent-cyan">
+            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
+              <h3 style="margin:0;">1. Pocket Concealment</h3>
+              <span class="pill cyan">Seuil 0.65</span>
+            </div>
+            <p class="stat-label">Contact poignet/main près de la zone hanche/poche (<code>proximity_hip_threshold: 0.22</code>, dwell &ge; 4 frames) ou objet caché en partie basse du corps.</p>
+          </div>
+
+          <div class="card accent-blue">
+            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
+              <h3 style="margin:0;">2. Under-Clothing</h3>
+              <span class="pill cyan">Seuil 0.65</span>
+            </div>
+            <p class="stat-label">Mouvement des mains vers le centre du torse entre épaules et hanches (<code>proximity_torso_threshold: 0.22</code>) ou objet inséré sous la veste.</p>
+          </div>
+
+          <div class="card accent-purple">
+            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
+              <h3 style="margin:0;">3. Backpack Concealment</h3>
+              <span class="pill purple">Seuil 0.68</span>
+            </div>
+            <p class="stat-label">Main portée vers l'épaule / l'arrière ou contact direct main/article avec un <code>backpack</code> détecté (<code>proximity_shoulder_threshold: 0.25</code>).</p>
+          </div>
+        </div>
+
+        <div class="card">
+          <h3>Cibles d'Évaluation Industrielles (<code>docs/evaluation.md</code>)</h3>
+          <div class="grid-4" style="margin-top: 10px;">
+            <div style="text-align:center; padding:10px; background:rgba(16,185,129,0.08); border-radius:8px;">
+              <div style="font-size:24px; font-weight:800; color:var(--accent-emerald);">&ge; 92 %</div>
+              <div style="font-size:12px; color:var(--text-muted);">Précision cible</div>
+            </div>
+            <div style="text-align:center; padding:10px; background:rgba(34,211,238,0.08); border-radius:8px;">
+              <div style="font-size:24px; font-weight:800; color:var(--accent-cyan);">&ge; 87 %</div>
+              <div style="font-size:12px; color:var(--text-muted);">Rappel cible</div>
+            </div>
+            <div style="text-align:center; padding:10px; background:rgba(59,130,246,0.08); border-radius:8px;">
+              <div style="font-size:24px; font-weight:800; color:var(--accent-blue);">&lt; 2.0 / h</div>
+              <div style="font-size:12px; color:var(--text-muted);">Faux positifs / heure</div>
+            </div>
+            <div style="text-align:center; padding:10px; background:rgba(168,85,247,0.08); border-radius:8px;">
+              <div style="font-size:24px; font-weight:800; color:var(--accent-purple);">&lt; 2.5 s</div>
+              <div style="font-size:12px; color:var(--text-muted);">Latence d'alerte</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="callout success">
+          <strong>Principe de fusion :</strong> Une posture seule sans contact avec un article reste plafonnée à <code>pose_only_max_score = 0.55</code> (&lt; seuil <code>0.65</code>), empêchant les fausses alertes sur les clients ordinaires.
+        </div>
+      </div>
+
+      <div class="slide-footer">
+        <span>Configuration YAML centralisée : <code>config/thresholds.yaml</code> &amp; <code>config/settings.yaml</code></span>
+        <span>Slide 4 / 10</span>
+      </div>
+    </section>
+
+    <!-- ==================== SLIDE 5: ARCHITECTURE ==================== -->
+    <section class="slide" data-title="Architecture Globale du Système">
+      <div class="slide-header">
+        <div>
+          <div class="kicker">04 • Architecture Logicielle</div>
+          <h2>Architecture Modulaire en 3 Couches</h2>
+        </div>
+        <span class="pill cyan">Codebase VisShop AI</span>
+      </div>
+
+      <div class="slide-body">
+        <!-- SVG Architecture Diagram -->
+        <div class="card" style="padding: 16px;">
+          <svg viewBox="0 0 1120 265" width="100%" height="230" aria-label="Architecture VisShop AI">
+            <defs>
+              <marker id="arr" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto">
+                <path d="M0,0 L8,4 L0,8 Z" fill="#22d3ee" />
+              </marker>
+            </defs>
+
+            <!-- Layer 1: Ingestion & Config -->
+            <rect x="15" y="20" width="230" height="225" rx="12" fill="#0f172a" stroke="#334155" stroke-width="1.5"/>
+            <text x="130" y="46" text-anchor="middle" fill="#22d3ee" font-size="13" font-weight="700">1. INGESTION &amp; CONFIG</text>
+            <rect x="32" y="65" width="196" height="54" rx="8" fill="#172033" stroke="#3b82f6"/>
+            <text x="130" y="88" text-anchor="middle" fill="#f1f5f9" font-size="12" font-weight="700">VideoCaptureStream</text>
+            <text x="130" y="106" text-anchor="middle" fill="#94a3b8" font-size="11">USB / RTSP / IP / Vidéo (.mp4/.mov)</text>
+
+            <rect x="32" y="135" width="196" height="90" rx="8" fill="#172033" stroke="#475569"/>
+            <text x="130" y="158" text-anchor="middle" fill="#f1f5f9" font-size="12" font-weight="700">Fichiers YAML (config/)</text>
+            <text x="130" y="178" text-anchor="middle" fill="#94a3b8" font-size="11">settings.yaml (FPS &amp; modèles)</text>
+            <text x="130" y="196" text-anchor="middle" fill="#94a3b8" font-size="11">thresholds.yaml (comportements)</text>
+            <text x="130" y="214" text-anchor="middle" fill="#94a3b8" font-size="11">camera_config.yaml</text>
+
+            <line x1="245" y1="130" x2="292" y2="130" stroke="#22d3ee" stroke-width="2" marker-end="url(#arr)"/>
+
+            <!-- Layer 2: Core Pipeline -->
+            <rect x="295" y="10" width="520" height="245" rx="12" fill="#0f172a" stroke="#22d3ee" stroke-width="1.5"/>
+            <text x="555" y="34" text-anchor="middle" fill="#22d3ee" font-size="13" font-weight="700">2. COEUR VISION (core/pipeline.py — SurveillancePipeline)</text>
+
+            <rect x="315" y="50" width="148" height="54" rx="8" fill="#172033" stroke="#3b82f6"/>
+            <text x="389" y="73" text-anchor="middle" fill="#fff" font-size="12" font-weight="700">YOLOPersonDetector</text>
+            <text x="389" y="91" text-anchor="middle" fill="#94a3b8" font-size="10.5">YOLOv11n / YOLOv8n</text>
+
+            <rect x="481" y="50" width="148" height="54" rx="8" fill="#172033" stroke="#3b82f6"/>
+            <text x="555" y="73" text-anchor="middle" fill="#fff" font-size="12" font-weight="700">MultiPersonTracker</text>
+            <text x="555" y="91" text-anchor="middle" fill="#94a3b8" font-size="10.5">DeepSORT + MobileNet</text>
+
+            <rect x="647" y="50" width="148" height="54" rx="8" fill="#172033" stroke="#a855f7"/>
+            <text x="721" y="73" text-anchor="middle" fill="#fff" font-size="12" font-weight="700">PoseEstimator</text>
+            <text x="721" y="91" text-anchor="middle" fill="#94a3b8" font-size="10.5">MediaPipe ROI Crop</text>
+
+            <rect x="315" y="122" width="230" height="56" rx="8" fill="#172033" stroke="#f59e0b"/>
+            <text x="430" y="145" text-anchor="middle" fill="#fff" font-size="12" font-weight="700">Touch &amp; Concealment Engine</text>
+            <text x="430" y="163" text-anchor="middle" fill="#94a3b8" font-size="10.5">ObjectTouchDetector + ConcealmentTracker</text>
+
+            <rect x="565" y="122" width="230" height="56" rx="8" fill="#172033" stroke="#10b981"/>
+            <text x="680" y="145" text-anchor="middle" fill="#fff" font-size="12" font-weight="700">Kinematic Classifier</text>
+            <text x="680" y="163" text-anchor="middle" fill="#94a3b8" font-size="10.5">Fusion Pose + Objet (3 scores)</text>
+
+            <rect x="315" y="192" width="480" height="48" rx="8" fill="#172033" stroke="#f43f5e"/>
+            <text x="555" y="213" text-anchor="middle" fill="#fff" font-size="12" font-weight="700">FalseAlertFilter (4 niveaux) → AlertManager → VideoOverlayRenderer</text>
+            <text x="555" y="230" text-anchor="middle" fill="#94a3b8" font-size="10.5">WMA • Hystérésis • Cooldown • Sticky Suspicious • Adaptation FPS</text>
+
+            <line x1="815" y1="130" x2="862" y2="130" stroke="#22d3ee" stroke-width="2" marker-end="url(#arr)"/>
+
+            <!-- Layer 3: Storage & UI -->
+            <rect x="865" y="20" width="240" height="225" rx="12" fill="#0f172a" stroke="#334155" stroke-width="1.5"/>
+            <text x="985" y="46" text-anchor="middle" fill="#10b981" font-size="13" font-weight="700">3. STOCKAGE &amp; SORTIE</text>
+
+            <rect x="883" y="65" width="204" height="72" rx="8" fill="#172033" stroke="#10b981"/>
+            <text x="985" y="88" text-anchor="middle" fill="#f1f5f9" font-size="12" font-weight="700">SQLite WAL (visshop.db)</text>
+            <text x="985" y="106" text-anchor="middle" fill="#94a3b8" font-size="10.5">cameras • events • snapshots</text>
+            <text x="985" y="122" text-anchor="middle" fill="#94a3b8" font-size="10.5">alert_status_history (audit)</text>
+
+            <rect x="883" y="152" width="204" height="72" rx="8" fill="#172033" stroke="#a855f7"/>
+            <text x="985" y="175" text-anchor="middle" fill="#f1f5f9" font-size="12" font-weight="700">Preuves &amp; Exécution</text>
+            <text x="985" y="193" text-anchor="middle" fill="#94a3b8" font-size="10.5">Snapshots JPEG (storage/snapshots/)</text>
+            <text x="985" y="209" text-anchor="middle" fill="#94a3b8" font-size="10.5">Vidéo annotée (run_video.py)</text>
+          </svg>
+        </div>
+
+        <div class="grid-3">
+          <div class="card">
+            <h3>Découplage &amp; Modularité</h3>
+            <p class="stat-label">Interface abstraite <code>BaseBehaviorClassifier</code> permettant de remplacer les règles cinématiques par un modèle ML sans toucher au reste du pipeline.</p>
+          </div>
+          <div class="card">
+            <h3>Accélération Matérielle</h3>
+            <p class="stat-label">Détection automatique <code>cuda</code> vs <code>cpu</code> dans <code>YOLOPersonDetector</code> et exécution fluide sur vidéo locale ou flux caméra.</p>
+          </div>
+          <div class="card">
+            <h3>Concurrence Thread-Safe</h3>
+            <p class="stat-label"><code>DatabaseManager</code> utilise des verrous (locks) et le mode SQLite <strong>WAL</strong> pour écrire les alertes sans bloquer le traitement vidéo.</p>
+          </div>
+        </div>
+      </div>
+
+      <div class="slide-footer">
+        <span>Organisation : <code>config/</code>, <code>core/</code>, <code>database/</code>, <code>models/</code>, <code>storage/</code>, <code>tests/</code></span>
+        <span>Slide 5 / 10</span>
+      </div>
+    </section>
+
+    <!-- ==================== SLIDE 6: PIPELINE ÉTAPES 1-4 ==================== -->
+    <section class="slide" data-title="Pipeline — Étapes 1 à 4 (Perception & Tracking)">
+      <div class="slide-header">
+        <div>
+          <div class="kicker">05 • Pipeline Vision (1/3)</div>
+          <h2>Étapes 1 à 4 : Capture, Détection, Suivi &amp; Pose</h2>
+        </div>
+        <span class="pill blue">Perception Multi-Personnes</span>
+      </div>
+
+      <div class="slide-body">
+        <div class="flow-row">
+          <div class="flow-box" style="border-top: 3px solid var(--accent-cyan);">
+            <span class="pill cyan" style="align-self:flex-start;">Étape 1</span>
+            <h3>Capture Vidéo</h3>
+            <p class="stat-label"><code>core/video_capture.py</code></p>
+            <ul class="clean">
+              <li>Support USB (<code>CAP_DSHOW</code>), RTSP, IP et fichiers locaux.</li>
+              <li>Préservation de la résolution native pour les fichiers vidéo (1280×720 pour caméras live).</li>
+              <li>Extraction de <code>source_fps</code> (ex. 15, 30, 60 FPS) pour adapter automatiquement les seuils.</li>
+            </ul>
+          </div>
+
+          <div class="flow-arrow">→</div>
+
+          <div class="flow-box" style="border-top: 3px solid var(--accent-blue);">
+            <span class="pill" style="align-self:flex-start; color:var(--accent-blue); border-color:rgba(59,130,246,0.4);">Étape 2</span>
+            <h3>Détection YOLO</h3>
+            <p class="stat-label"><code>core/yolo_detector.py</code></p>
+            <ul class="clean">
+              <li><strong>YOLOv11n</strong> principal avec bascule automatique sur <strong>YOLOv8n</strong>.</li>
+              <li><code>target_classes: "all"</code> (80 classes COCO) : sépare personnes, sacs (<code>backpack</code>, <code>handbag</code>, <code>suitcase</code>) et articles.</li>
+              <li>Filtre les classes fixes (chaise, table, TV...) via <code>ignored_object_classes</code>.</li>
+            </ul>
+          </div>
+
+          <div class="flow-arrow">→</div>
+
+          <div class="flow-box" style="border-top: 3px solid var(--accent-indigo);">
+            <span class="pill" style="align-self:flex-start; color:#818cf8; border-color:rgba(129,140,248,0.4);">Étape 3</span>
+            <h3>Tracking DeepSORT</h3>
+            <p class="stat-label"><code>core/deepsort_tracker.py</code></p>
+            <ul class="clean">
+              <li>Association par mouvement (Kalman) et apparence (embedder <strong>MobileNet</strong>, distance cosinus <code>0.3</code>).</li>
+              <li>Maintient un <code>track_id</code> persistant malgré de courtes occlusions (<code>max_age: 30</code>).</li>
+              <li>Nettoie les mémoires dès qu'un individu quitte la scène.</li>
+            </ul>
+          </div>
+
+          <div class="flow-arrow">→</div>
+
+          <div class="flow-box" style="border-top: 3px solid var(--accent-purple);">
+            <span class="pill purple" style="align-self:flex-start;">Étape 4</span>
+            <h3>Pose MediaPipe ROI</h3>
+            <p class="stat-label"><code>core/pose_estimator.py</code></p>
+            <ul class="clean">
+              <li>Recadrage individuel (ROI) avec marge <code>roi_padding: 0.15</code> en <code>static_image_mode=True</code>.</li>
+              <li>Évite la pollution croisée entre personnes dans une scène dense.</li>
+              <li>Reprojection en coordonnées globales + estimation proportionnelle des hanches si occultées.</li>
+            </ul>
+          </div>
+        </div>
+
+        <div class="callout">
+          <strong>Pourquoi le ROI Crop est crucial ?</strong> Exécuter MediaPipe sur l'image complète ne détecte qu'une seule personne dominante. Le découpage par <code>track_id</code> permet d'extraire simultanément le squelette et les points des mains (poignet, pouce, index, auriculaire) pour chaque client suivi.
+        </div>
+      </div>
+
+      <div class="slide-footer">
+        <span>Sortie des étapes 1–4 : <code>active_tracks</code>, <code>detected_bags</code>, <code>detected_items</code>, <code>poses_by_track</code></span>
+        <span>Slide 6 / 10</span>
+      </div>
+    </section>
+
+    <!-- ==================== SLIDE 7: PIPELINE ÉTAPE 5 ==================== -->
+    <section class="slide" data-title="Pipeline — Étape 5 (Contact Objet & Dissimulation)">
+      <div class="slide-header">
+        <div>
+          <div class="kicker">06 • Pipeline Vision (2/3)</div>
+          <h2>Étape 5 : Contact Main–Objet, Dissimulation &amp; Classification</h2>
+        </div>
+        <span class="pill amber">Coeur Décisionnel</span>
+      </div>
+
+      <div class="slide-body">
+        <div class="grid-3">
+          <div class="card accent-amber">
+            <h3>5a. ObjectTouchDetector</h3>
+            <p class="stat-label" style="margin-bottom:8px;"><code>core/object_touch_detector.py</code></p>
+            <ul class="clean">
+              <li>Extrait index, pouce, auriculaire, poignet et centre estimé de la paume (visibilité &ge; 0.25).</li>
+              <li><strong>Contact Main ↔ Objet :</strong> distance euclidienne &le; max(35 px, 0.04 &times; diag).</li>
+              <li><strong>Contact Objet ↔ Objet :</strong> distance &le; 15 px (ignore les doublons YOLO si <code>IoU >= 0.70</code>).</li>
+            </ul>
+          </div>
+
+          <div class="card accent-rose">
+            <h3>5b. ObjectConcealmentTracker</h3>
+            <p class="stat-label" style="margin-bottom:8px;"><code>core/concealment_tracker.py</code></p>
+            <ul class="clean">
+              <li><strong>Règle 1 (<code>near_body_stable</code> → 0.85) :</strong> l'objet quitte sa position initiale (&ge; max(25 px, 0.45 &times; diag)) et reste stable contre le torse/sac pendant <code>8</code> frames.</li>
+              <li><strong>Règle 2 (<code>hidden</code> → 0.90) :</strong> objet touché (&ge; 2 frames) puis disparu pendant <code>4</code> frames dans la zone corps/sac, hors bordure d'écran (<code>12 px</code>).</li>
+              <li><strong><code>sticky_suspicious</code> :</strong> verrouille le statut suspect pour la suite du suivi.</li>
+            </ul>
+          </div>
+
+          <div class="card accent-emerald">
+            <h3>5c. ActionClassifier</h3>
+            <p class="stat-label" style="margin-bottom:8px;"><code>core/action_classifier.py</code></p>
+            <ul class="clean">
+              <li>Analyse les <code>15</code> dernières frames de pose normalisées par la hauteur du torse (<code>0.35</code>).</li>
+              <li>Calcule 3 scores : <code>pocket_score</code>, <code>clothing_score</code>, <code>backpack_score</code>.</li>
+              <li><strong>Fusion guidée par l'objet :</strong> booste à <code>0.85–0.90</code> si dissimulation détectée, sinon plafonne à <code>0.55</code> sans contact objet.</li>
+            </ul>
+          </div>
+        </div>
+
+        <div class="card" style="padding: 12px 18px;">
+          <table class="mini">
+            <thead>
+              <tr>
+                <th>Situation observée sur la scène</th>
+                <th>Contact Objet</th>
+                <th>Critère Concealment</th>
+                <th>Score final</th>
+                <th>Décision</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>Main dans la poche, aucun article touché</td>
+                <td>Non</td>
+                <td>Aucun</td>
+                <td>Plafonné à <code>0.55</code></td>
+                <td><span class="pill emerald">Normal (Vert)</span></td>
+              </tr>
+              <tr>
+                <td>Article déplacé puis reposé en rayon</td>
+                <td>Oui</td>
+                <td>Disparaît &lt; 4 frames ou reste hors corps</td>
+                <td>&lt; <code>0.65</code></td>
+                <td><span class="pill emerald">Normal (Vert)</span></td>
+              </tr>
+              <tr>
+                <td>Article déplacé et gardé collé au torse / sac</td>
+                <td>Oui</td>
+                <td><code>near_body_stable</code> (&ge; 8 frames)</td>
+                <td>Boost <code>0.85</code></td>
+                <td><span class="pill rose">Suspicious (Rouge)</span></td>
+              </tr>
+              <tr>
+                <td>Article touché puis caché sous veste / sac à dos</td>
+                <td>Oui (&ge; 2 f)</td>
+                <td><code>hidden</code> (&ge; 4 frames disparu)</td>
+                <td>Boost <code>0.90</code></td>
+                <td><span class="pill rose">Suspicious (Rouge)</span></td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="slide-footer">
+        <span>Combinaison robuste contre les faux positifs tout en capturant la dissimulation réelle</span>
+        <span>Slide 7 / 10</span>
+      </div>
+    </section>
+
+    <!-- ==================== SLIDE 8: PIPELINE ÉTAPE 6 & ADAPTATION FPS ==================== -->
+    <section class="slide" data-title="Pipeline — Étape 6 (Filtrage, Adaptation FPS & Alertes)">
+      <div class="slide-header">
+        <div>
+          <div class="kicker">07 • Pipeline Vision (3/3)</div>
+          <h2>Étape 6 : Filtrage 4 Niveaux, Adaptation FPS &amp; Alertes</h2>
+        </div>
+        <span class="pill purple">Robustesse Temporelle</span>
+      </div>
+
+      <div class="slide-body">
+        <div class="grid-2">
+          <div class="card accent-cyan">
+            <h3>Filtre Anti-Faux-Positifs (<code>false_alert_filter.py</code>)</h3>
+            <ul class="clean">
+              <li><strong>Niveau 1 — Durée minimale :</strong> exige au moins <code>min_interaction_frames: 3</code> observations avant toute activation.</li>
+              <li><strong>Niveau 2 — Lissage WMA :</strong> moyenne mobile pondérée sur une fenêtre glissante de <code>15</code> frames (poids linéaire 1 &hellip; N favorisant le récent).</li>
+              <li><strong>Niveau 3 — Hystérésis :</strong> activation à <code>0.60</code>, maintien avec <code>sticky_active: true</code> (ou désactivation sous <code>0.35</code>).</li>
+              <li><strong>Niveau 4 — Cooldown anti-spam :</strong> délai de <code>3.0 s</code> entre deux sauvegardes d'événement pour le même comportement.</li>
+            </ul>
+          </div>
+
+          <div class="card accent-amber">
+            <h3>Adaptation Automatique au FPS (<code>pipeline.py</code>)</h3>
+            <p class="stat-label" style="margin-bottom:8px;">
+              Calibration de référence à <code>30.0 FPS</code> (<code>auto_scale_thresholds_by_fps: true</code>). Le facteur <code>fps_scale = source_fps / 30.0</code> ajuste automatiquement toutes les fenêtres en frames :
+            </p>
+            <table class="mini">
+              <thead>
+                <tr>
+                  <th>Paramètre</th>
+                  <th>15 FPS (0.5×)</th>
+                  <th>30 FPS (1.0×)</th>
+                  <th>60 FPS (2.0×)</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td><code>disappear_confirm_frames</code></td>
+                  <td><code>2</code></td>
+                  <td><code>4</code></td>
+                  <td><code>8</code></td>
+                </tr>
+                <tr>
+                  <td><code>near_body_stable_frames</code></td>
+                  <td><code>4</code></td>
+                  <td><code>8</code></td>
+                  <td><code>16</code></td>
+                </tr>
+                <tr>
+                  <td><code>sliding_window_size</code></td>
+                  <td><code>8</code></td>
+                  <td><code>15</code></td>
+                  <td><code>30</code></td>
+                </tr>
+                <tr>
+                  <td><code>min_dwell_frames</code></td>
+                  <td><code>2</code></td>
+                  <td><code>4</code></td>
+                  <td><code>8</code></td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="grid-2">
+          <div class="card accent-rose">
+            <h3>AlertManager &amp; Persistance (<code>alert_manager.py</code>)</h3>
+            <ul class="clean">
+              <li>Vérifie le dépassement des seuils par catégorie (<code>0.65</code> / <code>0.68</code>).</li>
+              <li>Génère un snapshot annoté <code>EVT-&lt;ts&gt;-&lt;id&gt;.jpg</code> dans <code>storage/snapshots/</code>.</li>
+              <li>Enregistre l'incident dans SQLite avec statut initial <code>pending_review</code>.</li>
+            </ul>
+          </div>
+
+          <div class="card accent-emerald">
+            <h3>Overlay Visuel Temps Réel (<code>overlay.py</code>)</h3>
+            <ul class="clean">
+              <li>Encadré <strong>Vert (<code>Normal</code>)</strong> ou <strong>Rouge (<code>Suspicious</code>)</strong> + bannière magenta.</li>
+              <li>Sous-tag explicatif : catégorie + <code>[HIDDEN: &lt;OBJET&gt;]</code> + confiance (%).</li>
+              <li>Squelette codé par couleur, objets touchés en orange et lien de contact jaune.</li>
+            </ul>
+          </div>
+        </div>
+      </div>
+
+      <div class="slide-footer">
+        <span>Sortie finale : vidéo annotée + télémétrie temps réel + preuves enregistrées en base</span>
+        <span>Slide 8 / 10</span>
+      </div>
+    </section>
+
+    <!-- ==================== SLIDE 9: VALIDATION & ÉTHIQUE ==================== -->
+    <section class="slide" data-title="Validation Technique, Base de Données & Éthique">
+      <div class="slide-header">
+        <div>
+          <div class="kicker">08 • Qualité &amp; Gouvernance</div>
+          <h2>Validation par Tests Automatisés &amp; Confidentialité</h2>
+        </div>
+        <span class="pill emerald">34 / 34 Tests Validés</span>
+      </div>
+
+      <div class="slide-body">
+        <div class="grid-2">
+          <div class="card accent-emerald">
+            <h3>Couverture de Tests Automatisés (<code>pytest</code>)</h3>
+            <table class="mini">
+              <thead>
+                <tr>
+                  <th>Fichier de Test</th>
+                  <th>Périmètre Validé</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr><td><code>test_detector.py</code></td><td>Initialisation YOLO, inférence, format DeepSORT</td></tr>
+                <tr><td><code>test_tracker.py</code></td><td>Cycle de vie et confirmation des tracks</td></tr>
+                <tr><td><code>test_pose.py</code></td><td>Mapping ROI → global &amp; frame skipping adaptatif</td></tr>
+                <tr><td><code>test_object_touch.py</code></td><td>Géométrie distances, contact main/objet &amp; IoU</td></tr>
+                <tr><td><code>test_concealment_tracker.py</code></td><td>Disparition, stabilité corps, sac à dos, sticky</td></tr>
+                <tr><td><code>test_classifier.py</code></td><td>Scores cinématiques, plafond 0.55, scaling FPS</td></tr>
+                <tr><td><code>test_alert_filter.py</code></td><td>Lissage WMA, hystérésis, cooldown anti-spam</td></tr>
+                <tr><td><code>test_fps_adaptation.py</code></td><td>Détection FPS source &amp; adaptation 15 / 60 FPS</td></tr>
+                <tr><td><code>test_database.py</code> &amp; <code>e2e</code></td><td>CRUD SQLite, stats &amp; pipeline complet 6 étapes</td></tr>
+              </tbody>
+            </table>
+          </div>
+
+          <div style="display:flex; flex-direction:column; gap:16px;">
+            <div class="card accent-blue">
+              <h3>Schéma Base de Données (<code>database/schema.sql</code>)</h3>
+              <ul class="clean">
+                <li><strong><code>cameras</code> :</strong> id, type (<code>usb</code>, <code>rtsp</code>, <code>file</code>), résolution, FPS cible.</li>
+                <li><strong><code>events</code> :</strong> horodatage, <code>tracking_id</code>, <code>behavior_category</code>, score, bounding box, chemin snapshot et statut de revue.</li>
+                <li><strong><code>alert_status_history</code> :</strong> journal d'audit immuable de chaque décision humaine (<code>verified_suspicious</code>, <code>false_alarm</code>, <code>resolved</code>).</li>
+              </ul>
+            </div>
+
+            <div class="card accent-purple">
+              <h3>Gouvernance &amp; Respect de la Vie Privée</h3>
+              <ul class="clean">
+                <li><strong>Zéro biométrie :</strong> aucune reconnaissance faciale ni vecteur d'identité stocké.</li>
+                <li><strong>Rétention limitée :</strong> purge automatique des événements et snapshots après <strong>30 jours</strong> (<code>retention_days: 30</code>).</li>
+                <li><strong>Intégrité scientifique :</strong> aucune métrique ML n'est fabriquée tant qu'une évaluation sur dataset annoté n'est pas exécutée.</li>
+              </ul>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="slide-footer">
+        <span>Exécution locale vérifiée : <code>python -m pytest -v</code> → 34 passed</span>
+        <span>Slide 9 / 10</span>
+      </div>
+    </section>
+
+    <!-- ==================== SLIDE 10: CONCLUSION & PERSPECTIVES ==================== -->
+    <section class="slide" data-title="Conclusion & Perspectives">
+      <div class="slide-header">
+        <div>
+          <div class="kicker">09 • Bilan &amp; Feuille de Route</div>
+          <h2>Conclusion &amp; Perspectives d'Évolution</h2>
+        </div>
+        <span class="pill cyan">Vers une Solution Production</span>
+      </div>
+
+      <div class="slide-body">
+        <div class="grid-2">
+          <div class="card accent-emerald">
+            <h3>Conclusion</h3>
+            <ul class="clean">
+              <li><strong>Pipeline complet opérationnel :</strong> intégration bout-en-bout en 6 étapes allant de l'acquisition vidéo jusqu'à l'alerte visuelle et la persistance SQLite.</li>
+              <li><strong>Approche explicable et fiable :</strong> le couplage <em>Pose + Contact Objet + Suivi de dissimulation</em> réduit fortement les faux positifs par rapport à une analyse de pose isolée.</li>
+              <li><strong>Adaptabilité réelle :</strong> normalisation spatiale par taille de torse et adaptation automatique des fenêtres temporelles au FPS natif de la vidéo.</li>
+              <li><strong>Socle sain et testé :</strong> 34 tests automatisés validés, configuration externalisée en YAML, et conception respectueuse de la vie privée.</li>
+            </ul>
+          </div>
+
+          <div class="card accent-purple">
+            <h3>Perspectives (<code>PLAN.md</code> &amp; <code>docs/evaluation.md</code>)</h3>
+            <ul class="clean">
+              <li><strong>Modèles ML/DL Spatio-Temporels :</strong> entraîner un classifieur tabulaire (<strong>XGBoost</strong> + SHAP) et séquentiel (<strong>LSTM/GRU</strong> ou <strong>ST-GCN / ActionFormer</strong>) via l'interface <code>BaseBehaviorClassifier</code>.</li>
+              <li><strong>Benchmarking Empirique Rigoureux :</strong> évaluation sur <em>Kaggle Shoplifting</em> &amp; <em>UCF-Crime</em> avec split strict par scène (70/15/15) pour mesurer Précision, Rappel, ROC-AUC et FA/heure.</li>
+              <li><strong>Ingénierie &amp; Performance Edge :</strong> ingestion asynchrone multi-threads, option <strong>ByteTrack</strong>, export <strong>ONNX / TensorRT (FP16)</strong> (&ge; 25 FPS sur GPU/Jetson).</li>
+              <li><strong>Produit Complet :</strong> backend <strong>FastAPI + WebSockets</strong>, clips vidéo de preuve (&plusmn;5 s), éditeur de zones sensibles (polygones ROI), dashboard React et déploiement Docker.</li>
+            </ul>
+          </div>
+        </div>
+
+        <div class="callout" style="text-align:center; font-size: 14.5px;">
+          <strong>Merci de votre attention !</strong> — Questions &amp; Démonstration en direct (<code>python run_video.py --input sac.mp4 --output out.mp4</code>)
+        </div>
+      </div>
+
+      <div class="slide-footer">
+        <span>VisShop AI • Computer Vision Project</span>
+        <span>Slide 10 / 10</span>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- Overview Grid Modal -->
+  <div class="overview-modal" id="overviewModal">
+    <div style="max-width:1200px; margin:0 auto 20px; display:flex; justify-content:space-between; align-items:center;">
+      <h2 style="font-size:20px;">Sommaire des 10 Slides</h2>
+      <button class="btn" id="btnCloseOverview">✕ Fermer (Esc)</button>
+    </div>
+    <div class="overview-grid" id="overviewGrid"></div>
+  </div>
+
+  <script>
+    (function () {
+      const slides = Array.from(document.querySelectorAll('.slide'));
+      const total = slides.length;
+      const counter = document.getElementById('slideCounter');
+      const progress = document.getElementById('progressFill');
+      const modal = document.getElementById('overviewModal');
+      const grid = document.getElementById('overviewGrid');
+      let current = 0;
+
+      function renderOverview() {
+        grid.innerHTML = '';
+        slides.forEach((s, idx) => {
+          const card = document.createElement('div');
+          card.className = 'thumb-card' + (idx === current ? ' current' : '');
+          const kicker = s.querySelector('.kicker')?.textContent || `Slide ${idx + 1}`;
+          const title = s.dataset.title || `Slide ${idx + 1}`;
+          card.innerHTML = `
+            <div style="font-size:11px; color:var(--accent-cyan); font-weight:700; margin-bottom:6px;">SLIDE ${idx + 1} / ${total}</div>
+            <div style="font-size:14px; font-weight:700; color:#fff; margin-bottom:4px;">${title}</div>
+            <div style="font-size:12px; color:var(--text-muted);">${kicker}</div>
+          `;
+          card.addEventListener('click', () => {
+            goTo(idx);
+            modal.classList.remove('open');
+          });
+          grid.appendChild(card);
+        });
+      }
+
+      function goTo(index) {
+        current = Math.max(0, Math.min(total - 1, index));
+        slides.forEach((s, i) => s.classList.toggle('active', i === current));
+        counter.textContent = `${current + 1} / ${total}`;
+        progress.style.width = `${((current + 1) / total) * 100}%`;
+        if (modal.classList.contains('open')) renderOverview();
+      }
+
+      document.getElementById('btnPrev').addEventListener('click', () => goTo(current - 1));
+      document.getElementById('btnNext').addEventListener('click', () => goTo(current + 1));
+      document.getElementById('btnOverview').addEventListener('click', () => {
+        renderOverview();
+        modal.classList.toggle('open');
+      });
+      document.getElementById('btnCloseOverview').addEventListener('click', () => modal.classList.remove('open'));
+      document.getElementById('btnFullscreen').addEventListener('click', () => {
+        if (!document.fullscreenElement) document.documentElement.requestFullscreen?.();
+        else document.exitFullscreen?.();
+      });
+
+      document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape' && modal.classList.contains('open')) {
+          modal.classList.remove('open');
+          return;
+        }
+        if (e.key === 'g' || e.key === 'G') {
+          renderOverview();
+          modal.classList.toggle('open');
+          return;
+        }
+        if (e.key === 'f' || e.key === 'F') {
+          if (!document.fullscreenElement) document.documentElement.requestFullscreen?.();
+          else document.exitFullscreen?.();
+          return;
+        }
+        if (modal.classList.contains('open')) return;
+        if (e.key === 'ArrowRight' || e.key === ' ' || e.key === 'PageDown') {
+          e.preventDefault();
+          goTo(current + 1);
+        } else if (e.key === 'ArrowLeft' || e.key === 'PageUp') {
+          e.preventDefault();
+          goTo(current - 1);
+        } else if (e.key === 'Home') {
+          goTo(0);
+        } else if (e.key === 'End') {
+          goTo(total - 1);
+        }
+      });
+
+      goTo(0);
+    })();
+  </script>
+</body>
+</html>

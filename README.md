@@ -18,13 +18,12 @@ VisShop AI is a complete, modular, real-time computer vision system engineered f
   2. **YOLO Detection:** YOLOv11n primary detector with automatic fallback to YOLOv8n.
   3. **Multi-Person Tracking:** DeepSORT with MobileNet embeddings to handle occlusions and maintain spatial trajectories.
   4. **Holistic Pose Analysis:** MediaPipe Holistic extracted on per-person ROI crops in static image mode with adaptive frame skipping.
-  5. **Kinematic Behavior & Object Touch Engine:** Transparent spatial-temporal scoring across 4 target concealment behaviors plus real-time **Object Touch Detection** (hand/person-to-object and object-to-object contact).
+  5. **Kinematic Behavior & Object Touch Engine:** Transparent spatial-temporal scoring across 3 target concealment behaviors plus real-time **Object Touch Detection** (hand/person-to-object and object-to-object contact).
   6. **Four-Level False Alert Filter & Overlay:** Level 1 Contextual Dwell, Level 2 Weighted Moving Average, Level 3 Hysteresis, Level 4 Cooldown suppression, and visual overlay highlighting touched objects.
 - **Target Behaviors & Default Thresholds:**
   - **Pocket Concealment:** Hand-to-hip dwell & insertion (Threshold: `0.72`)
   - **Under-Clothing Concealment:** Hand-to-torso dwell & inward reach (Threshold: `0.78`)
   - **Backpack Concealment:** Hand reaches behind shoulder/neck (Threshold: `0.70`)
-  - **Handbag Concealment:** Repeated lateral flank/bag manipulation (Threshold: `0.75`)
 - **Object Touch Detection:** Detects when a person's hand touches an object (e.g. bottle, cell phone, book, bag) or when two objects touch each other, highlighting the touched object and contact link on the video output.
 - **Persistence & Audit:** Thread-safe SQLite database storing incident histories, operator review notes, and snapshot evidence.
 

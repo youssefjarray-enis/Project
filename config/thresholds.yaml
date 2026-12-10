@@ -26,10 +26,22 @@ behaviors:
     min_dwell_frames: 4
     proximity_shoulder_threshold: 0.25
 
-  handbag_concealment:
-    name: "Handbag Concealment"
-    description: "Suspicious repeated hand-to-handbag reach and concealment"
-    threshold: 0.68
-    enabled: true
-    min_dwell_frames: 4
-    proximity_flank_threshold: 0.25
+# Object-guided concealment criteria:
+# - Suppresses false positives when only a person is visible without touching any object
+# - Flags suspicion if a moved object stays stable near the person's body (near_body_stable)
+# - Flags suspicion if a touched/body-near object disappears / gets hidden
+# - Latches suspicious state permanently for the track once triggered (sticky_suspicious)
+object_concealment:
+  enabled: true
+  min_touch_frames: 2
+  disappear_confirm_frames: 4
+  max_touch_gap_frames: 45
+  concealment_hold_frames: 15
+  concealment_boost_score: 0.90
+  pose_only_max_score: 0.55
+  min_move_from_init_px: 25.0
+  min_move_from_init_diag_ratio: 0.45
+  near_body_stable_frames: 8
+  near_body_stability_tol: 0.15
+  near_body_boost_score: 0.85
+  sticky_suspicious: true

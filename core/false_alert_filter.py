@@ -16,8 +16,7 @@ logger = logging.getLogger("VisShopAI.FalseAlertFilter")
 BEHAVIOR_TO_SCORE_KEY = {
     "pocket_concealment": "pocket_score",
     "under_clothing_concealment": "clothing_score",
-    "backpack_concealment": "backpack_score",
-    "handbag_concealment": "handbag_score"
+    "backpack_concealment": "backpack_score"
 }
 
 class TrackBehaviorState:
@@ -30,22 +29,19 @@ class TrackBehaviorState:
         self.windows: Dict[str, deque] = {
             "pocket_concealment": deque(maxlen=window_size),
             "under_clothing_concealment": deque(maxlen=window_size),
-            "backpack_concealment": deque(maxlen=window_size),
-            "handbag_concealment": deque(maxlen=window_size)
+            "backpack_concealment": deque(maxlen=window_size)
         }
         # Hysteresis active flags
         self.is_active: Dict[str, bool] = {
             "pocket_concealment": False,
             "under_clothing_concealment": False,
-            "backpack_concealment": False,
-            "handbag_concealment": False
+            "backpack_concealment": False
         }
         # Last alert timestamp for cooldown
         self.last_alert_time: Dict[str, float] = {
             "pocket_concealment": 0.0,
             "under_clothing_concealment": 0.0,
-            "backpack_concealment": 0.0,
-            "handbag_concealment": 0.0
+            "backpack_concealment": 0.0
         }
 
 
@@ -58,13 +54,15 @@ class FalseAlertFilter:
         activation_threshold: float = 0.68,
         deactivation_threshold: float = 0.35,
         cooldown_seconds: float = 3.0,
-        min_interaction_frames: int = 5
+        min_interaction_frames: int = 5,
+        sticky_active: bool = False,
     ):
         self.window_size = window_size
         self.activation_threshold = activation_threshold
         self.deactivation_threshold = deactivation_threshold
         self.cooldown_seconds = cooldown_seconds
         self.min_interaction_frames = min_interaction_frames
+        self.sticky_active = bool(sticky_active)
 
         self.track_states: Dict[int, TrackBehaviorState] = {}
 
@@ -126,8 +124,8 @@ class FalseAlertFilter:
                     state.is_active[b_name] = True
                     currently_active = True
             else:
-                # Remains active until smoothed score drops below deactivation_threshold
-                if smoothed < self.deactivation_threshold:
+                # Remains active permanently if sticky_active, else until smoothed drops below deactivation
+                if not self.sticky_active and smoothed < self.deactivation_threshold:
                     state.is_active[b_name] = False
                     currently_active = False
 

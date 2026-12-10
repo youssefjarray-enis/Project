@@ -21,7 +21,7 @@ def diagnose(video_path="sac.mp4"):
     filter_ = FalseAlertFilter(min_interaction_frames=3, activation_threshold=0.50)
 
     frame_idx = 0
-    max_scores = {"pocket": 0.0, "clothing": 0.0, "backpack": 0.0, "handbag": 0.0}
+    max_scores = {"pocket": 0.0, "clothing": 0.0, "backpack": 0.0}
     pose_detected_count = 0
     persons_detected_count = 0
 
