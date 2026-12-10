@@ -16,8 +16,7 @@ logger = logging.getLogger("VisShopAI.FalseAlertFilter")
 BEHAVIOR_TO_SCORE_KEY = {
     "pocket_concealment": "pocket_score",
     "under_clothing_concealment": "clothing_score",
-    "backpack_concealment": "backpack_score",
-    "handbag_concealment": "handbag_score"
+    "backpack_concealment": "backpack_score"
 }
 
 class TrackBehaviorState:
@@ -30,22 +29,19 @@ class TrackBehaviorState:
         self.windows: Dict[str, deque] = {
             "pocket_concealment": deque(maxlen=window_size),
             "under_clothing_concealment": deque(maxlen=window_size),
-            "backpack_concealment": deque(maxlen=window_size),
-            "handbag_concealment": deque(maxlen=window_size)
+            "backpack_concealment": deque(maxlen=window_size)
         }
         # Hysteresis active flags
         self.is_active: Dict[str, bool] = {
             "pocket_concealment": False,
             "under_clothing_concealment": False,
-            "backpack_concealment": False,
-            "handbag_concealment": False
+            "backpack_concealment": False
         }
         # Last alert timestamp for cooldown
         self.last_alert_time: Dict[str, float] = {
             "pocket_concealment": 0.0,
             "under_clothing_concealment": 0.0,
-            "backpack_concealment": 0.0,
-            "handbag_concealment": 0.0
+            "backpack_concealment": 0.0
         }
 
 

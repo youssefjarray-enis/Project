@@ -23,7 +23,6 @@ SCORE_KEY_TO_BEHAVIOR = {
     "pocket_score": "pocket_concealment",
     "clothing_score": "under_clothing_concealment",
     "backpack_score": "backpack_concealment",
-    "handbag_score": "handbag_concealment",
 }
 
 
@@ -292,15 +291,13 @@ class ObjectConcealmentTracker:
         """Determines which concealment behavior best explains the object placement/hiding."""
         if touched_bag_type == "backpack":
             return "backpack_score"
-        if touched_bag_type in ("handbag", "suitcase"):
-            return "handbag_score"
 
-        # Check overlap with nearby bags
+        # Check overlap with nearby backpacks
         for bag in detected_bags:
             b_type = str(bag.get("class_name", "")).lower()
             b_box = bag.get("box_xyxy", [0, 0, 0, 0])
-            if _boxes_overlap_with_margin(obj_box, b_box, margin_ratio=0.25):
-                return "backpack_score" if b_type == "backpack" else "handbag_score"
+            if b_type == "backpack" and _boxes_overlap_with_margin(obj_box, b_box, margin_ratio=0.25):
+                return "backpack_score"
 
         # Use pose landmarks if available
         obj_cy = (obj_box[1] + obj_box[3]) / 2.0
@@ -403,7 +400,6 @@ class ObjectConcealmentTracker:
                     "pocket_score": 0.0,
                     "clothing_score": 0.0,
                     "backpack_score": 0.0,
-                    "handbag_score": 0.0,
                 },
             }
             for tid in tracks_by_id

@@ -219,7 +219,6 @@ def test_sticky_suspicious_never_reverts_to_normal():
                 "pocket_concealment": {"name": "Pocket Concealment", "threshold": 0.65, "enabled": True},
                 "under_clothing_concealment": {"name": "Under-Clothing Concealment", "threshold": 0.65, "enabled": True},
                 "backpack_concealment": {"name": "Backpack Concealment", "threshold": 0.68, "enabled": True},
-                "handbag_concealment": {"name": "Handbag Concealment", "threshold": 0.68, "enabled": True},
             },
             "object_concealment": {"sticky_suspicious": True},
         }

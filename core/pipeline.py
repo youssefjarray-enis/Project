@@ -54,6 +54,16 @@ class SurveillancePipeline:
             target_resolution=native_res
         )
 
+        # Adapt frame-count thresholds proportionally to the source video's FPS (calibrated at 30 FPS)
+        sys_cfg = self.settings.get("system", {})
+        self.source_fps: float = float(self.capture.source_fps)
+        auto_scale_fps = bool(sys_cfg.get("auto_scale_thresholds_by_fps", True))
+        reference_fps = float(sys_cfg.get("reference_fps", 30.0))
+        if auto_scale_fps and reference_fps > 0 and self.source_fps > 0:
+            self.fps_scale: float = max(0.25, min(4.0, self.source_fps / reference_fps))
+        else:
+            self.fps_scale: float = 1.0
+
         # Stage 2: YOLO Detector (Person, Bags, Retail Items)
         det_cfg = self.settings.get("detection", {})
         self.detector = YOLOPersonDetector(
@@ -62,14 +72,14 @@ class SurveillancePipeline:
             confidence_threshold=float(det_cfg.get("confidence_threshold", 0.25)),
             iou_threshold=float(det_cfg.get("iou_threshold", 0.45)),
             target_classes=det_cfg.get("target_classes", "all"),
-            device_mode=self.settings.get("system", {}).get("device_mode", "auto")
+            device_mode=sys_cfg.get("device_mode", "auto")
         )
 
         # Stage 3: DeepSORT Tracker
         trk_cfg = self.settings.get("tracking", {})
         self.tracker = MultiPersonTracker(
-            max_age=trk_cfg.get("max_age", 30),
-            n_init=trk_cfg.get("n_init", 2),
+            max_age=self._scale_frames(trk_cfg.get("max_age", 30), min_frames=5),
+            n_init=self._scale_frames(trk_cfg.get("n_init", 2), min_frames=1),
             nn_budget=trk_cfg.get("nn_budget", 100),
             max_cosine_distance=float(trk_cfg.get("max_cosine_distance", 0.3)),
             embedder=trk_cfg.get("embedder", "mobilenet")
@@ -78,6 +88,7 @@ class SurveillancePipeline:
         # Stage 4: MediaPipe Pose Estimator & Skeleton (per-person ROI crop)
         pose_cfg = self.settings.get("pose", {})
         is_gpu = (self.detector.device == "cuda")
+        self.pose_eval_window: int = self._scale_frames(pose_cfg.get("eval_window_frames", 15), min_frames=4)
         self.pose_estimator = PoseEstimator(
             static_image_mode=bool(pose_cfg.get("static_image_mode", True)),
             model_complexity=int(pose_cfg.get("model_complexity", 1)),
@@ -89,11 +100,14 @@ class SurveillancePipeline:
             is_gpu=is_gpu,
             use_roi_crop=bool(pose_cfg.get("use_roi_crop", True)),
             roi_padding=float(pose_cfg.get("roi_padding", 0.15)),
-            history_length=int(pose_cfg.get("history_length", 30)),
+            history_length=self._scale_frames(pose_cfg.get("history_length", 30), min_frames=6),
         )
 
         # Stage 5: Action Classifier parameterized from thresholds.yaml
-        self.classifier = KinematicRuleBehaviorClassifier.from_thresholds_config(self.thresholds)
+        self.classifier = KinematicRuleBehaviorClassifier.from_thresholds_config(
+            self.thresholds,
+            fps_scale=self.fps_scale,
+        )
 
         # Stage 6: False Alert Filter & Alert Manager & Overlay
         flt_cfg = self.settings.get("filter", {})
@@ -102,12 +116,17 @@ class SurveillancePipeline:
             flt_cfg.get("sticky_suspicious", conceal_cfg.get("sticky_suspicious", True))
         )
 
+        scaled_window = self._scale_frames(flt_cfg.get("sliding_window_size", 15), min_frames=3)
+        scaled_min_interaction = min(
+            scaled_window,
+            self._scale_frames(flt_cfg.get("min_interaction_frames", 3), min_frames=1),
+        )
         self.filter = FalseAlertFilter(
-            window_size=flt_cfg.get("sliding_window_size", 15),
+            window_size=scaled_window,
             activation_threshold=float(flt_cfg.get("hysteresis_activation", 0.65)),
             deactivation_threshold=float(flt_cfg.get("hysteresis_deactivation", 0.35)),
             cooldown_seconds=float(flt_cfg.get("cooldown_seconds", 3.0)),
-            min_interaction_frames=flt_cfg.get("min_interaction_frames", 3),
+            min_interaction_frames=scaled_min_interaction,
             sticky_active=sticky_suspicious,
         )
 
@@ -126,26 +145,40 @@ class SurveillancePipeline:
             object_touch_margin_px=float(touch_cfg.get("object_touch_margin_px", 15.0)),
             min_hand_visibility=float(touch_cfg.get("min_hand_visibility", 0.25)),
             same_object_iou_threshold=float(touch_cfg.get("same_object_iou_threshold", 0.70)),
-            min_touch_frames=int(touch_cfg.get("min_touch_frames", 1)),
+            min_touch_frames=self._scale_frames(touch_cfg.get("min_touch_frames", 1), min_frames=1),
             ignored_classes=det_cfg.get("ignored_object_classes")
         )
 
         self.concealment_tracker = ObjectConcealmentTracker(
             enabled=bool(conceal_cfg.get("enabled", True)),
-            min_touch_frames=int(conceal_cfg.get("min_touch_frames", 2)),
-            disappear_confirm_frames=int(conceal_cfg.get("disappear_confirm_frames", 4)),
-            max_touch_gap_frames=int(conceal_cfg.get("max_touch_gap_frames", 45)),
-            concealment_hold_frames=int(conceal_cfg.get("concealment_hold_frames", 15)),
+            min_touch_frames=self._scale_frames(conceal_cfg.get("min_touch_frames", 2), min_frames=1),
+            disappear_confirm_frames=self._scale_frames(conceal_cfg.get("disappear_confirm_frames", 4), min_frames=1),
+            max_touch_gap_frames=self._scale_frames(conceal_cfg.get("max_touch_gap_frames", 45), min_frames=5),
+            concealment_hold_frames=self._scale_frames(conceal_cfg.get("concealment_hold_frames", 15), min_frames=3),
             concealment_boost_score=float(conceal_cfg.get("concealment_boost_score", 0.90)),
+            max_object_memory_frames=self._scale_frames(conceal_cfg.get("max_object_memory_frames", 90), min_frames=30),
             min_move_from_init_px=float(conceal_cfg.get("min_move_from_init_px", 25.0)),
             min_move_from_init_diag_ratio=float(conceal_cfg.get("min_move_from_init_diag_ratio", 0.45)),
-            near_body_stable_frames=int(conceal_cfg.get("near_body_stable_frames", 8)),
+            near_body_stable_frames=self._scale_frames(conceal_cfg.get("near_body_stable_frames", 8), min_frames=2),
             near_body_stability_tol=float(conceal_cfg.get("near_body_stability_tol", 0.15)),
             near_body_boost_score=float(conceal_cfg.get("near_body_boost_score", 0.85)),
             sticky_suspicious=sticky_suspicious,
         )
 
+        logger.info(
+            f"[{self.camera_id}] FPS adaptation: source={self.source_fps:.1f} FPS, "
+            f"scale={self.fps_scale:.2f}x (ref={reference_fps:.1f}) | "
+            f"touch>={self.concealment_tracker.min_touch_frames}f, "
+            f"disappear>={self.concealment_tracker.disappear_confirm_frames}f, "
+            f"near_body>={self.concealment_tracker.near_body_stable_frames}f, "
+            f"window={self.filter.window_size}f"
+        )
+
         self.overlay_renderer = VideoOverlayRenderer()
+
+    def _scale_frames(self, base_frames: Any, min_frames: int = 1) -> int:
+        """Scales a frame-count threshold calibrated at reference_fps to the active source FPS."""
+        return max(min_frames, int(round(float(base_frames) * self.fps_scale)))
 
     def process_single_frame(self) -> Tuple[bool, Optional[np.ndarray], Dict[str, Any]]:
         """
@@ -235,7 +268,7 @@ class SurveillancePipeline:
                 continue
 
             history = self.pose_estimator.get_history(tid)
-            recent_poses = history.get_recent(15) if history else ([pose_data] if pose_data else [])
+            recent_poses = history.get_recent(self.pose_eval_window) if history else ([pose_data] if pose_data else [])
 
             raw_scores = self.classifier.evaluate(
                 tid,
@@ -279,6 +312,8 @@ class SurveillancePipeline:
 
         telemetry = {
             "fps": round(self.current_fps, 1),
+            "source_fps": round(self.source_fps, 1),
+            "fps_scale": round(self.fps_scale, 3),
             "latency_ms": round(self.processing_latency_ms, 1),
             "person_count": len(active_tracks),
             "active_alerts_count": len(self.alert_manager.active_alerts),

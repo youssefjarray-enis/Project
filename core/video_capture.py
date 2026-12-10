@@ -32,6 +32,7 @@ class VideoCaptureStream:
         self.last_reconnect_attempt: float = 0.0
 
         # FPS calculation state
+        self.source_fps: float = float(target_fps)
         self._fps: float = 0.0
         self._frame_count: int = 0
         self._start_time: float = time.time()
@@ -63,6 +64,11 @@ class VideoCaptureStream:
                 self.cap = cv2.VideoCapture(actual_source)
 
             if self.cap.isOpened():
+                raw_fps = float(self.cap.get(cv2.CAP_PROP_FPS) or 0.0)
+                if 1.0 <= raw_fps <= 240.0:
+                    self.source_fps = raw_fps
+                else:
+                    self.source_fps = float(self.target_fps)
                 if self.target_resolution and not self.is_file_source:
                     w, h = self.target_resolution
                     self.cap.set(cv2.CAP_PROP_FRAME_WIDTH, w)
@@ -70,7 +76,7 @@ class VideoCaptureStream:
                 self.is_connected = True
                 self._start_time = time.time()
                 self._frame_count = 0
-                logger.info(f"Camera {self.camera_id} successfully opened.")
+                logger.info(f"Camera {self.camera_id} successfully opened (Source FPS: {self.source_fps:.1f}).")
                 return True
             else:
                 logger.warning(f"Failed to open video source: {self.source}")
@@ -135,6 +141,11 @@ class VideoCaptureStream:
     def fps(self) -> float:
         """Measured real-time FPS."""
         return self._fps if self._fps > 0 else float(self.target_fps)
+
+    @property
+    def stream_fps(self) -> float:
+        """Native FPS reported by the video source (or target_fps fallback)."""
+        return self.source_fps
 
     def release(self):
         """Cleanly releases capture resources."""

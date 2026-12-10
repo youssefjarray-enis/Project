@@ -1,10 +1,9 @@
 """Stage 5: Modular Behavior Classification Engine with Object Interaction.
 
-Implements spatial-temporal kinematic and object-interaction inference across four target behaviors:
+Implements spatial-temporal kinematic and object-interaction inference across three target behaviors:
 1. Pocket Concealment
 2. Under-clothing Concealment
 3. Backpack Concealment
-4. Handbag Concealment
 """
 
 import abc
@@ -42,8 +41,7 @@ class BaseBehaviorClassifier(abc.ABC):
             {
                 "pocket_score": float (0.0 - 1.0),
                 "clothing_score": float (0.0 - 1.0),
-                "backpack_score": float (0.0 - 1.0),
-                "handbag_score": float (0.0 - 1.0)
+                "backpack_score": float (0.0 - 1.0)
             }
         """
         pass
@@ -60,7 +58,6 @@ class KinematicRuleBehaviorClassifier(BaseBehaviorClassifier):
         pocket_hip_proximity: float = 0.20,
         clothing_torso_proximity: float = 0.22,
         backpack_shoulder_proximity: float = 0.28,
-        handbag_flank_proximity: float = 0.25,
         min_dwell_frames: int = 4,
         min_dwell_by_behavior: Optional[Dict[str, int]] = None,
         enabled_behaviors: Optional[Dict[str, bool]] = None,
@@ -69,41 +66,44 @@ class KinematicRuleBehaviorClassifier(BaseBehaviorClassifier):
         self.pocket_hip_proximity = float(pocket_hip_proximity)
         self.clothing_torso_proximity = float(clothing_torso_proximity)
         self.backpack_shoulder_proximity = float(backpack_shoulder_proximity)
-        self.handbag_flank_proximity = float(handbag_flank_proximity)
         self.min_dwell_frames = max(1, int(min_dwell_frames))
         self.min_dwell_by_behavior = dict(min_dwell_by_behavior or {})
         self.enabled_behaviors = dict(enabled_behaviors or {})
         self.pose_only_max_score = float(pose_only_max_score)
 
     @classmethod
-    def from_thresholds_config(cls, thresholds_config: Optional[Dict[str, Any]]) -> "KinematicRuleBehaviorClassifier":
-        """Builds a classifier instance parameterized from config/thresholds.yaml."""
+    def from_thresholds_config(
+        cls,
+        thresholds_config: Optional[Dict[str, Any]],
+        fps_scale: float = 1.0,
+    ) -> "KinematicRuleBehaviorClassifier":
+        """Builds a classifier instance parameterized from config/thresholds.yaml, scaled by fps_scale."""
         cfg = thresholds_config or {}
         behaviors = cfg.get("behaviors", {})
         fusion_cfg = cfg.get("object_concealment", {})
         pocket = behaviors.get("pocket_concealment", {})
         clothing = behaviors.get("under_clothing_concealment", {})
         backpack = behaviors.get("backpack_concealment", {})
-        handbag = behaviors.get("handbag_concealment", {})
+
+        scale = max(0.25, min(4.0, float(fps_scale)))
+        def _scaled_dwell(raw_val: Any) -> int:
+            return max(1, int(round(float(raw_val) * scale)))
 
         min_dwell_by_behavior = {
-            "pocket_score": int(pocket.get("min_dwell_frames", 4)),
-            "clothing_score": int(clothing.get("min_dwell_frames", 4)),
-            "backpack_score": int(backpack.get("min_dwell_frames", 4)),
-            "handbag_score": int(handbag.get("min_dwell_frames", 4)),
+            "pocket_score": _scaled_dwell(pocket.get("min_dwell_frames", 4)),
+            "clothing_score": _scaled_dwell(clothing.get("min_dwell_frames", 4)),
+            "backpack_score": _scaled_dwell(backpack.get("min_dwell_frames", 4)),
         }
         enabled_behaviors = {
             "pocket_score": bool(pocket.get("enabled", True)),
             "clothing_score": bool(clothing.get("enabled", True)),
             "backpack_score": bool(backpack.get("enabled", True)),
-            "handbag_score": bool(handbag.get("enabled", True)),
         }
 
         return cls(
             pocket_hip_proximity=float(pocket.get("proximity_hip_threshold", 0.20)),
             clothing_torso_proximity=float(clothing.get("proximity_torso_threshold", 0.22)),
             backpack_shoulder_proximity=float(backpack.get("proximity_shoulder_threshold", 0.28)),
-            handbag_flank_proximity=float(handbag.get("proximity_flank_threshold", 0.25)),
             min_dwell_frames=min(min_dwell_by_behavior.values()),
             min_dwell_by_behavior=min_dwell_by_behavior,
             enabled_behaviors=enabled_behaviors,
@@ -120,8 +120,7 @@ class KinematicRuleBehaviorClassifier(BaseBehaviorClassifier):
         scores = {
             "pocket_score": 0.0,
             "clothing_score": 0.0,
-            "backpack_score": 0.0,
-            "handbag_score": 0.0
+            "backpack_score": 0.0
         }
 
         has_bag_interaction = False
@@ -129,7 +128,6 @@ class KinematicRuleBehaviorClassifier(BaseBehaviorClassifier):
             pocket_dwell = 0
             clothing_dwell = 0
             backpack_dwell = 0
-            handbag_dwell = 0
 
             total_frames = len(pose_history)
 
@@ -185,13 +183,14 @@ class KinematicRuleBehaviorClassifier(BaseBehaviorClassifier):
                     "roi_y": (ls.get("roi_y", ls["y"]) + rs.get("roi_y", rs["y"]) + lh.get("roi_y", lh["y"]) + rh.get("roi_y", rh["y"])) / 4.0
                 }
 
-                # --- DIRECT OBJECT INTERACTION: Hand in Handbag / Backpack ---
-                hand_in_bag = False
+                # --- DIRECT OBJECT INTERACTION: Hand in Backpack ---
                 hand_in_backpack = False
                 if detected_bags:
                     for bag in detected_bags:
+                        b_type = str(bag.get("class_name", "")).lower()
+                        if b_type != "backpack":
+                            continue
                         b_box = bag.get("box_xyxy", [0, 0, 0, 0])
-                        b_type = bag.get("class_name", "handbag")
                         bx1, by1, bx2, by2 = b_box
 
                         margin_x = (bx2 - bx1) * 0.25
@@ -203,11 +202,8 @@ class KinematicRuleBehaviorClassifier(BaseBehaviorClassifier):
                             wx = float(wrist["px"])
                             wy = float(wrist["py"])
                             if (bx1 - margin_x <= wx <= bx2 + margin_x) and (by1 - margin_y <= wy <= by2 + margin_y):
-                                if b_type == "backpack":
-                                    hand_in_backpack = True
-                                else:
-                                    hand_in_bag = True
-                if hand_in_bag or hand_in_backpack:
+                                hand_in_backpack = True
+                if hand_in_backpack:
                     has_bag_interaction = True
 
                 # 1. Pocket Concealment Heuristic (torso-scale normalized):
@@ -244,19 +240,6 @@ class KinematicRuleBehaviorClassifier(BaseBehaviorClassifier):
                 if near_backpack or hand_in_backpack:
                     backpack_dwell += 1
 
-                # 4. Handbag Concealment Heuristic:
-                near_handbag = False
-                if lw:
-                    d_lh = euclidean_dist(lw, lh) * scale_factor
-                    if self.pocket_hip_proximity * 0.6 < d_lh < self.handbag_flank_proximity:
-                        near_handbag = True
-                if rw:
-                    d_rh = euclidean_dist(rw, rh) * scale_factor
-                    if self.pocket_hip_proximity * 0.6 < d_rh < self.handbag_flank_proximity:
-                        near_handbag = True
-                if near_handbag or hand_in_bag:
-                    handbag_dwell += 1
-
             # Response curve
             def dwell_to_score(dwell_count: int, total: int, score_key: str) -> float:
                 if not self.enabled_behaviors.get(score_key, True):
@@ -274,7 +257,6 @@ class KinematicRuleBehaviorClassifier(BaseBehaviorClassifier):
             scores["pocket_score"] = dwell_to_score(pocket_dwell, total_frames, "pocket_score")
             scores["clothing_score"] = dwell_to_score(clothing_dwell, total_frames, "clothing_score")
             scores["backpack_score"] = dwell_to_score(backpack_dwell, total_frames, "backpack_score")
-            scores["handbag_score"] = dwell_to_score(handbag_dwell, total_frames, "handbag_score")
 
         # Object-guided concealment fusion when touch_context is supplied by the pipeline
         if touch_context is not None:

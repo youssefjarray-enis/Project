@@ -26,14 +26,6 @@ behaviors:
     min_dwell_frames: 4
     proximity_shoulder_threshold: 0.25
 
-  handbag_concealment:
-    name: "Handbag Concealment"
-    description: "Suspicious repeated hand-to-handbag reach and concealment"
-    threshold: 0.68
-    enabled: true
-    min_dwell_frames: 4
-    proximity_flank_threshold: 0.25
-
 # Object-guided concealment criteria:
 # - Suppresses false positives when only a person is visible without touching any object
 # - Flags suspicion if a moved object stays stable near the person's body (near_body_stable)

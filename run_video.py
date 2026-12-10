@@ -116,7 +116,14 @@ def process_video(
     pipeline.is_running = True
 
     # Do not loop the input file when running batch video processing
-    pipeline.capture.is_file_source = False 
+    pipeline.capture.is_file_source = False
+    print(
+        f"⚙️  FPS Adaptation: {pipeline.source_fps:.1f} FPS (scale={pipeline.fps_scale:.2f}x) -> "
+        f"touch>={pipeline.concealment_tracker.min_touch_frames}f, "
+        f"disappear>={pipeline.concealment_tracker.disappear_confirm_frames}f, "
+        f"near_body>={pipeline.concealment_tracker.near_body_stable_frames}f, "
+        f"window={pipeline.filter.window_size}f"
+    )
 
     print("⚡ Processing frames... (Press 'Q' in the window to stop early)")
     frame_idx = 0

@@ -18,7 +18,7 @@ CREATE TABLE IF NOT EXISTS events (
     timestamp TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     camera_id TEXT NOT NULL,
     tracking_id INTEGER NOT NULL,
-    behavior_category TEXT NOT NULL, -- 'pocket_concealment', 'under_clothing_concealment', 'backpack_concealment', 'handbag_concealment'
+    behavior_category TEXT NOT NULL, -- 'pocket_concealment', 'under_clothing_concealment', 'backpack_concealment'
     confidence_score REAL NOT NULL,
     bbox_x1 REAL,
     bbox_y1 REAL,
