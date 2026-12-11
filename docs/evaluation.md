@@ -2,20 +2,36 @@
 
 ## 1. Metric Targets vs. Empirical Measurement
 
-The challenge specifies the following target benchmarks for production surveillance:
+Target benchmarks for production retail surveillance (as defined for system evaluation):
 - **Precision:** $\ge 92\%$
 - **Recall:** $\ge 87\%$
 - **$F_1$-Score:** $\ge 0.89$
 - **False-Positive Rate:** $< 2.0$ false alarms per hour of active surveillance
 - **Alert Latency:** $< 2.5$ seconds from initial interaction onset to screen alert
 
-> **Empirical Integrity Rule:** In accordance with computer vision research standards, baseline kinematic heuristic scores must not be represented as trained ML results. True Precision, Recall, and F1 metrics are evaluated exclusively against labeled ground-truth video benchmarks.
+> **Empirical Integrity Rule:** In accordance with computer vision research standards, heuristic/rule-based scores must not be represented as trained ML metrics. True Precision, Recall, $F_1$, PR-AUC, and ROC-AUC must be measured exclusively against labeled ground-truth video benchmarks using strict video/scene-level train/val/test splits (never frame-level random shuffling).
 
 ---
 
-## 2. Benchmark Dataset Format Specification
+## 2. Current Verification Coverage (`tests/`)
 
-To train and evaluate supervised temporal models, annotated datasets must follow this JSON schema:
+The current codebase is verified by **34 automated `pytest` tests** across 10 test modules:
+- `tests/test_detector.py` — YOLO model loading, blank-frame inference, and DeepSORT formatting
+- `tests/test_tracker.py` — DeepSORT track initialization and trajectory lifecycle
+- `tests/test_pose.py` — Per-person ROI crop coordinate mapping and per-track adaptive frame skipping
+- `tests/test_object_touch.py` — Point/box geometry, hand-object touch, object-object touch, duplicate IoU filtering, and overlay rendering
+- `tests/test_concealment_tracker.py` — Hidden item detection, backpack concealment, flicker immunity, `near_body_stable` rule, stationary-object immunity, and `sticky_suspicious` latching
+- `tests/test_classifier.py` — Scale-invariant torso normalization, `thresholds.yaml` wiring, `pose_only_max_score` cap, and FPS dwell scaling
+- `tests/test_alert_filter.py` — Minimum observation gating, WMA smoothing, hysteresis, and cooldown suppression
+- `tests/test_fps_adaptation.py` — `source_fps` probing and automatic 15/60 FPS threshold scaling
+- `tests/test_database.py` — SQLite camera CRUD, event logging, audit history, and statistics
+- `tests/test_pipeline_e2e.py` — End-to-end 6-stage pipeline execution on `storage/synthetic_demo.mp4`
+
+---
+
+## 3. Benchmark Dataset Format Specification
+
+To train and evaluate supervised temporal models, annotated datasets should follow this JSON schema:
 
 ```json
 {
@@ -42,8 +58,8 @@ To train and evaluate supervised temporal models, annotated datasets must follow
 
 ---
 
-## 3. Supervised Machine Learning Roadmap
-When labeled spatial-temporal sequences become available:
-1. **Feature Input Vector:** 30-frame window $\times$ 33 MediaPipe 3D joint coordinates + 42 2D hand landmarks normalized by body height.
-2. **Model Architecture:** Spatio-Temporal Graph Convolutional Networks (ST-GCN) or Temporal Action Detection Transformers (ActionFormer).
-3. **Pluggable Integration:** Replace `KinematicRuleBehaviorClassifier` with `MLBehaviorClassifier` by subclassing `BaseBehaviorClassifier` in `core/action_classifier.py` without modifying downstream pipeline stages.
+## 4. Supervised Machine Learning Roadmap
+When labeled spatial-temporal sequences become available (see also [PLAN.md](../PLAN.md)):
+1. **Feature Input Vector:** Rolling temporal windows of MediaPipe pose/hand landmarks, hand velocity/acceleration, object-touch/disappearance signals from `ObjectConcealmentTracker`, and person-normalized distances.
+2. **Model Architecture:** Tabular baselines (XGBoost / Random Forest with SHAP) and temporal sequence models (GRU / LSTM, ST-GCN, or ActionFormer) with calibrated probability fusion.
+3. **Pluggable Integration:** Subclass `BaseBehaviorClassifier` in `core/action_classifier.py` without modifying upstream perception or downstream filtering/alert stages.
